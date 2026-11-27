@@ -1,53 +1,61 @@
 import { Controller } from '@hotwired/stimulus';
 
+/*
+ * TAN settings: when a TAN mode is chosen, its media are loaded from the bank
+ * (app_account_fetch_tanmedia) into the medium select.
+ */
 export default class extends Controller {
+    static targets = ['mode', 'medium', 'hint'];
 
     static values = {
-        url: String
-    }
-
-    static targets = ["form", "tanModeSelect", "tanMediaSelect", "loader"];
+        url: String,
+        current: String,
+    };
 
     connect() {
-        const select = this.tanModeSelectTarget;
-
-        if (select.value.length !== 0) {
-            let event = new Event('change');
-            select.dispatchEvent(event);
+        if (this.modeTarget.value) {
+            this.modeChanged();
         }
     }
 
-    async fetchTanMedia(event) {
-        const tanModeSelect = event.currentTarget;
-        const selectedTanMode = tanModeSelect.options[tanModeSelect.selectedIndex];
-        const tanMediaSelect = this.tanMediaSelectTarget;
+    async modeChanged() {
+        const option = this.modeTarget.selectedOptions[0];
+        const select = this.mediumTarget;
 
-        if (selectedTanMode.dataset.needsTanMedium === "false") {
-            tanMediaSelect.options[0].innerText = 'The selected TAN mode does not require a TAN medium.';
-        } else {
-            const loader = this.loaderTarget;
-            loader.classList.remove('hidden');
-
-            const response = await fetch(this.urlValue + '?tan-mode=' + event.currentTarget.value);
-
-            if (200 === response.status) {
-                const data = await response.json()
-
-                data.forEach(function(item) {
-                    let option = document.createElement('option')
-                    option.value = item.name;
-                    option.innerText = item.name;
-
-                    select.appendChild(option);
-                });
-
-                select.removeAttribute('disabled');
-                select.classList.remove('cursor-not-allowed');
-
-                loader.classList.add('hidden');
-            } else {
-                // todo error message
-            }
+        if (!this.modeTarget.value) {
+            this.#setOptions([], 'Choose a TAN mode first');
+            return;
         }
+        if (option?.dataset.needsTanMedium === 'false') {
+            this.#setOptions([], 'Not needed for this TAN mode');
+            return;
+        }
+
+        this.#setOptions([], 'Asking the bank…');
+        try {
+            const response = await fetch(`${this.urlValue}?tan-mode=${encodeURIComponent(this.modeTarget.value)}`);
+            const media = response.ok ? await response.json() : [];
+            if (media.length === 0) {
+                this.#setOptions([], response.ok ? 'No TAN medium needed' : 'The bank could not be reached');
+                return;
+            }
+            this.#setOptions(media, null);
+            select.disabled = false;
+        } catch (e) {
+            this.#setOptions([], 'The bank could not be reached');
+        }
+    }
+
+    #setOptions(media, placeholder) {
+        const select = this.mediumTarget;
+        select.replaceChildren();
+        select.disabled = true;
+
+        if (placeholder) {
+            select.append(new Option(placeholder, ''));
+        }
+        media.forEach((name) => {
+            select.append(new Option(name, name, false, name === this.currentValue));
+        });
     }
 }

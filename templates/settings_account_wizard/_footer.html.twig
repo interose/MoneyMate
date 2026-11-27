@@ -1,0 +1,6 @@
+{# Wizard footer. Expects: back_url (optional), next_label (optional; without it no submit button) #}
+<div class="flex items-center gap-2.5 py-4 px-6 mt-1.5 border-t border-mm-border">
+    {% if back_url|default(null) %}<twig:Ui:Button variant="ghost" href="{{ back_url }}">← Back</twig:Ui:Button>{% endif %}
+    <twig:Ui:Button variant="secondary" class="ml-auto" href="{{ path('app_settings_account_index') }}">Cancel</twig:Ui:Button>
+    {% if next_label|default(null) %}<twig:Ui:Button type="submit">{{ next_label }}</twig:Ui:Button>{% endif %}
+</div>

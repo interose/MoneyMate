@@ -2,74 +2,63 @@
 
 namespace App\Controller;
 
+use App\Config\SubAccountUsage;
 use App\Entity\Account;
-use App\Form\AccountStep1Type;
-use App\Form\AccountStep2Type;
-use App\Form\AccountStep3Type;
-use App\Lib\FinTs\FinTsAdapter;
+use App\Form\AccountConnectionType;
+use App\Form\AccountTanType;
 use App\Lib\FinTs\FinTsOperation;
 use App\Lib\FinTs\FinTsSymfonyAdapter;
 use App\Lib\FinTs\TanRequiredException;
 use App\Lib\Manager\AccountManager;
 use App\Lib\Manager\SubAccountManager;
-use App\Repository\AccountRepository;
-use App\Repository\SubAccountRepository;
-use App\Service\EncryptionService;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
+/**
+ * Add bank connection: 1 connection + login, 2 TAN, 3 choose accounts.
+ */
 #[Route('/settings/account')]
 class SettingsAccountWizardController extends AbstractController
 {
-    #[Route('/step1', name: 'app_settings_account_step1', methods: ['GET', 'POST'])]
-    public function step1(Request $request, AccountManager $accountManager): Response
+    #[Route('/step1/{id}', name: 'app_settings_account_step1', defaults: ['id' => null], methods: ['GET', 'POST'])]
+    public function step1(Request $request, AccountManager $accountManager, ?Account $account = null): Response
     {
-        $form = $this->createForm(AccountStep1Type::class, null, [
-            'action' => $this->generateUrl('app_settings_account_step1'),
-        ]);
-
-        // do not autofill username and password, it has to be reentered by
-        // the user every time due to security issues.
-        $form->get('username')->setData('');
-        $form->get('password')->setData('');
-
+        $isNew = null === $account;
+        $account ??= new Account();
+        $form = $this->createForm(AccountConnectionType::class, $account, ['credentials' => true]);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $account = $accountManager->saveStep1($form->getData());
+            $accountManager->create($account, $form->get('username')->getData(), $form->get('password')->getData());
 
             return $this->redirectToRoute('app_settings_account_step2', ['id' => $account->getId()], Response::HTTP_SEE_OTHER);
         }
 
         return $this->render('settings_account_wizard/step1.html.twig', [
             'form' => $form,
+            'account' => $isNew ? null : $account,
         ]);
     }
 
     #[Route('/{id}/step2', name: 'app_settings_account_step2', methods: ['GET', 'POST'])]
-    public function step2(Account $account, Request $request, FinTsSymfonyAdapter $finTsAdapter, AccountManager $accountManager): Response {
-        $tanModeChoices = [];
-
+    public function step2(Account $account, Request $request, FinTsSymfonyAdapter $finTsAdapter, AccountManager $accountManager): Response
+    {
+        $tanModes = [];
+        $bankError = null;
         try {
-            $tanModeChoices = $finTsAdapter->getTanModes($account);
-        } catch (\Exception $e) {
-            $this->addFlash('error', str_replace("\n", '<br>', $e->getMessage()));
+            $tanModes = $finTsAdapter->getTanModes($account);
+        } catch (\Throwable $e) {
+            $bankError = $e->getMessage();
         }
 
-        $form = $this->createForm(AccountStep2Type::class, null, [
-            'action' => $this->generateUrl('app_settings_account_step2', ['id' => $account->getId()]),
-            'tanModeChoices' => $tanModeChoices,
-        ]);
+        $form = $this->createForm(AccountTanType::class, null, ['tanModes' => $tanModes]);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $accountManager->saveStep2($form->getData(), $account);
+            $accountManager->saveTan($account, (string) $form->get('tanMechanism')->getData(), (string) $form->get('tanMediaName')->getData());
 
             return $this->redirectToRoute('app_settings_account_step3', ['id' => $account->getId()], Response::HTTP_SEE_OTHER);
         }
@@ -77,64 +66,103 @@ class SettingsAccountWizardController extends AbstractController
         return $this->render('settings_account_wizard/step2.html.twig', [
             'form' => $form,
             'account' => $account,
+            'bankError' => $bankError,
         ]);
     }
 
     #[Route('/{id}/step3', name: 'app_settings_account_step3', methods: ['GET', 'POST'])]
     public function step3(Account $account, Request $request, FinTsSymfonyAdapter $finTsAdapter, SubAccountManager $subAccountManager): Response
     {
+        if ($request->isMethod('POST')) {
+            if ($this->isCsrfTokenValid('account-step3-'.$account->getId(), $request->request->getString('_token'))) {
+                $subAccountManager->applySelection(
+                    $account,
+                    $request->request->all('accounts'),
+                    $request->request->has('main') ? $request->request->getInt('main') : null,
+                );
+                $request->getSession()->remove($this->sessionKey($account));
+                $this->addFlash('success', sprintf('%s is set up.', $account->getName()));
+
+                return $this->redirectToRoute('app_settings_account_index', [], Response::HTTP_SEE_OTHER);
+            }
+        }
+
         try {
-            $sepaAcccounts = $this->loadSepaAccounts($request, $account, $finTsAdapter);
+            $subAccounts = $this->loadSubAccounts($request, $account, $finTsAdapter, $subAccountManager);
         } catch (TanRequiredException $e) {
             return $this->render('settings_account_wizard/step3.html.twig', [
-                'tanRequired' => true,
                 'account' => $account,
                 'challenge' => $e->getChallenge(),
             ]);
+        } catch (\Throwable $e) {
+            return $this->render('settings_account_wizard/step3.html.twig', [
+                'account' => $account,
+                'bankError' => $e->getMessage(),
+            ]);
         }
 
-        $subAccounts = $subAccountManager->createOrUpdate($account, $sepaAcccounts);
-
         return $this->render('settings_account_wizard/step3.html.twig', [
-            'tanRequired' => false,
             'account' => $account,
             'subAccounts' => $subAccounts,
+            'usages' => SubAccountUsage::cases(),
+            'mainId' => $this->suggestMain($subAccounts, $subAccountManager),
         ]);
     }
 
-    #[Route('/{id}/fetch-tan-media', name: 'app_account_fetch_tanmedia', methods: ['GET', 'POST'])]
+    /**
+     * TAN media of a TAN mode, as a list of names (account_tan_setup_controller.js).
+     */
+    #[Route('/{id}/fetch-tan-media', name: 'app_account_fetch_tanmedia', methods: ['GET'])]
     public function fetchTanMedia(Request $request, Account $account, FinTsSymfonyAdapter $finTsAdapter): JsonResponse
     {
         if (!$request->query->has('tan-mode')) {
-            return new JsonResponse('', Response::HTTP_UNPROCESSABLE_ENTITY);
+            return new JsonResponse([], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
         try {
-            $tanMedia = $finTsAdapter->getTanMedia($account, $request->query->getInt('tan-mode'));
-        } catch (\Exception $e) {
-            return new JsonResponse('', Response::HTTP_UNPROCESSABLE_ENTITY);
+            $media = $finTsAdapter->getTanMedia($account, $request->query->getInt('tan-mode'));
+        } catch (\Throwable $e) {
+            return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_BAD_GATEWAY);
         }
 
-        return new JsonResponse($tanMedia);
+        return new JsonResponse(array_values(array_map(fn ($medium) => $medium->getName(), $media)));
     }
 
     /**
+     * The accounts the bank reports; kept in the session so a reload doesn't ask the bank again.
+     *
      * @throws TanRequiredException
      */
-    private function loadSepaAccounts(Request $request, Account $account, FinTsSymfonyAdapter $finTsAdapter): array
+    private function loadSubAccounts(Request $request, Account $account, FinTsSymfonyAdapter $finTsAdapter, SubAccountManager $subAccountManager): array
     {
         $session = $request->getSession();
-        $key = 'step3_subaccounts_'.$account->getId();
+        $key = $this->sessionKey($account);
 
-        if ($session->has($key)) {
-            return $session->get($key);
+        if (!$session->has($key)) {
+            $sepaAccounts = $finTsAdapter->consumeResult($account, FinTsOperation::Subaccounts)
+                ?? $finTsAdapter->getSubaccounts($account);
+            $subAccounts = $subAccountManager->syncFromBank($account, $sepaAccounts);
+            $session->set($key, array_map(fn ($sub) => $sub->getId(), $subAccounts));
         }
 
-        $subAccounts = $finTsAdapter->consumeResult($account, FinTsOperation::Subaccounts)
-            ?? $finTsAdapter->getSubaccounts($account); // may still throw TanRequiredException on first-ever visit
+        $ids = $session->get($key);
 
-        $session->set($key, $subAccounts);
+        return $account->getSubAccounts()->filter(fn ($sub) => in_array($sub->getId(), $ids, true))->getValues();
+    }
 
-        return $subAccounts;
+    private function suggestMain(array $subAccounts, SubAccountManager $subAccountManager): ?int
+    {
+        foreach ($subAccounts as $subAccount) {
+            if ($subAccountManager->isMain($subAccount)) {
+                return $subAccount->getId();
+            }
+        }
+
+        return null;
+    }
+
+    private function sessionKey(Account $account): string
+    {
+        return 'wizard_subaccounts_'.$account->getId();
     }
 }

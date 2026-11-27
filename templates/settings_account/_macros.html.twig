@@ -1,0 +1,62 @@
+{# Form helpers and bank logo for the account pages #}
+
+{% macro field(field, options = {}) %}
+    {% set invalid = field.vars.errors|length > 0 %}
+    <div class="{{ options.wide|default(false) ? 'col-span-2' }}">
+        <label class="mm-label" for="{{ field.vars.id }}">{{ field.vars.label }}</label>
+        {{ form_widget(field, {attr: {class: 'mm-input h-[34px]' ~ (options.mono|default(false) ? ' font-num text-[12.5px]'), 'aria-invalid': invalid ? 'true' : 'false'}|merge(options.attr|default({}))}) }}
+        {% for error in field.vars.errors %}<p class="mm-error">{{ error.message }}</p>{% endfor %}
+        {% if options.help|default(null) and not invalid %}<p class="mm-help">{{ options.help }}</p>{% endif %}
+    </div>
+{% endmacro %}
+
+{% macro select(field, options = {}) %}
+    {% set invalid = field.vars.errors|length > 0 %}
+    <div>
+        <label class="mm-label" for="{{ field.vars.id }}">{{ field.vars.label }}</label>
+        <div class="relative">
+            {{ form_widget(field, {attr: {class: 'mm-input h-[34px] appearance-none pr-8 cursor-pointer', 'aria-invalid': invalid ? 'true' : 'false'}|merge(options.attr|default({}))}) }}
+            <svg class="absolute right-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-mm-muted pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </div>
+        {% for error in field.vars.errors %}<p class="mm-error">{{ error.message }}</p>{% endfor %}
+        {% if options.help|default(null) and not invalid %}<p class="mm-help">{{ options.help }}</p>{% endif %}
+    </div>
+{% endmacro %}
+
+{% macro logo(account, size = 38) %}
+    {% if account and account.logoPath %}
+        <img src="{{ account.logoPath }}" alt="" width="{{ size }}" height="{{ size }}" class="shrink-0 rounded-lg border border-mm-border bg-white object-contain p-1" style="width: {{ size }}px; height: {{ size }}px">
+    {% else %}
+        <span class="shrink-0 flex items-center justify-center rounded-lg border border-dashed border-mm-border text-mm-muted" style="width: {{ size }}px; height: {{ size }}px" title="No logo found">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10h18M5 10v8M19 10v8M9.5 10v8M14.5 10v8M3 20h18M12 3l9 5H3z"/></svg>
+        </span>
+    {% endif %}
+{% endmacro %}
+
+{% macro iban(value) %}{{ value|replace({' ': ''})|split('', 4)|join(' ') }}{% endmacro %}
+
+{# TAN mode select plus medium select that account_tan_setup_controller fills from the bank #}
+{% macro tanFields(form, account, current_medium = null) %}
+    {% import 'settings_account/_macros.html.twig' as ui %}
+    {% set has_modes = form.tanMechanism.vars.choices is defined %}
+    <div class="grid grid-cols-2 gap-5"
+         {% if has_modes %}data-controller="account-tan-setup" data-account-tan-setup-url-value="{{ path('app_account_fetch_tanmedia', {id: account.id}) }}" data-account-tan-setup-current-value="{{ current_medium }}"{% endif %}>
+        {% if has_modes %}
+            {{ ui.select(form.tanMechanism, {help: 'Offered by your bank · stored encrypted', attr: {'data-account-tan-setup-target': 'mode', 'data-action': 'account-tan-setup#modeChanged'}}) }}
+            <div>
+                <label class="mm-label" for="{{ form.tanMediaName.vars.id }}">TAN medium</label>
+                <div class="relative">
+                    <select id="{{ form.tanMediaName.vars.id }}" name="{{ form.tanMediaName.vars.full_name }}" class="mm-input h-[34px] appearance-none pr-8 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed" data-account-tan-setup-target="medium" disabled>
+                        <option value="{{ current_medium }}">{{ current_medium ?: 'Choose a TAN mode first' }}</option>
+                    </select>
+                    <svg class="absolute right-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-mm-muted pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </div>
+                <p class="mm-help" data-account-tan-setup-target="hint">The device that receives the confirmation</p>
+                {% do form.tanMediaName.setRendered %}
+            </div>
+        {% else %}
+            {{ ui.field(form.tanMechanism, {help: 'Number of the TAN procedure (the bank could not be asked)'}) }}
+            {{ ui.field(form.tanMediaName, {help: 'Name of the device, if your bank needs one'}) }}
+        {% endif %}
+    </div>
+{% endmacro %}

@@ -2,35 +2,44 @@
 
 namespace App\Form;
 
-use App\Entity\Account;
+use App\Config\SubAccountUsage;
 use App\Entity\SubAccount;
-use SebastianBergmann\CodeCoverage\Report\Text;
-use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
-use Symfony\Component\Form\Extension\Core\Type\HiddenType;
+use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
+use Symfony\Component\Form\Extension\Core\Type\EnumType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
+/**
+ * One account of a bank connection. IBAN and account number come from the bank and are not editable.
+ */
 class SubAccountType extends AbstractType
 {
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder
-            ->add('iban', TextType::class, [
-                'attr' => [
-                    'readonly' => 'readonly',
-                    'class' => 'text-gray-500',
-                ],
+            ->add('description', TextType::class, [
+                'label' => 'Name',
+                'required' => false,
+                'attr' => ['placeholder' => 'e.g. Girokonto'],
             ])
-            ->add('accountNumber', TextType::class, [
-                'attr' => [
-                    'readonly' => 'readonly',
-                    'class' => 'text-gray-500',
-                ],
+            ->add('usage', EnumType::class, [
+                'label' => 'Used as',
+                'class' => SubAccountUsage::class,
+                'choice_label' => fn (SubAccountUsage $usage) => $usage->label(),
+                'expanded' => true,
             ])
-            ->add('enabled')
-            ->add('description')
+            ->add('main', CheckboxType::class, [
+                'label' => 'Main account',
+                'mapped' => false,
+                'required' => false,
+                'data' => $options['is_main'],
+            ])
+            ->add('enabled', CheckboxType::class, [
+                'label' => 'Enabled',
+                'required' => false,
+            ])
         ;
     }
 
@@ -38,6 +47,8 @@ class SubAccountType extends AbstractType
     {
         $resolver->setDefaults([
             'data_class' => SubAccount::class,
+            'attr' => ['novalidate' => true],
+            'is_main' => false,
         ]);
     }
 }

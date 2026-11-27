@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Config\SubAccountUsage;
 use App\Repository\SubAccountRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -37,6 +38,9 @@ class SubAccount
 
     #[ORM\Column]
     private ?bool $enabled = null;
+
+    #[ORM\Column(name: 'account_usage', length: 16, enumType: SubAccountUsage::class, options: ['default' => 'checking'])]
+    private SubAccountUsage $usage = SubAccountUsage::CHECKING;
 
     #[ORM\OneToOne(mappedBy: 'subaccount', cascade: ['persist', 'remove'])]
     private ?CurrentBalance $currentBalance = null;
@@ -127,6 +131,24 @@ class SubAccount
         }
 
         return $this;
+    }
+
+    public function getUsage(): SubAccountUsage
+    {
+        return $this->usage;
+    }
+
+    public function setUsage(SubAccountUsage $usage): static
+    {
+        $this->usage = $usage;
+
+        return $this;
+    }
+
+    /** Can be the main account: an enabled Girokonto */
+    public function canBeMain(): bool
+    {
+        return $this->enabled && SubAccountUsage::CHECKING === $this->usage;
     }
 
     public function isEnabled(): ?bool

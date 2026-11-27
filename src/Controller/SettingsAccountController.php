@@ -3,160 +3,117 @@
 namespace App\Controller;
 
 use App\Entity\Account;
-use App\Form\AccountEditBasicType;
-use App\Form\AccountStep2Type;
-use App\Form\AccountStep3Type;
-use App\Lib\FinTs\Action;
-use App\Lib\FinTs\Factory;
-use App\Lib\FinTs\Wrapper;
-use App\Lib\LogoUploader;
+use App\Form\AccountConnectionType;
+use App\Form\AccountCredentialsType;
+use App\Form\AccountTanType;
+use App\Lib\FinTs\FinTsSymfonyAdapter;
+use App\Lib\Manager\AccountManager;
+use App\Lib\Manager\SettingsManager;
 use App\Repository\AccountRepository;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/settings/account')]
 class SettingsAccountController extends AbstractController
 {
+    private const TABS = ['general', 'credentials', 'tan'];
+
     #[Route('/', name: 'app_settings_account_index', methods: ['GET'])]
-    public function index(AccountRepository $repository, Request $request): Response
+    public function index(AccountRepository $repository, SettingsManager $settingsManager, AccountManager $accountManager): Response
     {
+        $accounts = $repository->findBy([], ['name' => 'ASC']);
+
         return $this->render('settings_account/index.html.twig', [
-            'accounts' => $repository->findAll(),
-            'editedAccountId' => $request->query->getInt('editedAccountId'),
+            'accounts' => $accounts,
+            'mainAccount' => $settingsManager->get(SettingsManager::SETTING_MAIN_ACCOUNT),
+            'tanMedia' => array_combine(
+                array_map(fn (Account $a) => $a->getId(), $accounts),
+                array_map(fn (Account $a) => $accountManager->getTanMediaName($a), $accounts),
+            ),
         ]);
     }
 
-    #[Route('/{id}/edit', name: 'app_settings_account_edit_basic', methods: ['POST', 'GET'])]
-    public function editBasic(
+    #[Route('/{id}/edit', name: 'app_settings_account_edit', methods: ['GET', 'POST'])]
+    public function edit(
         Account $account,
         Request $request,
-        EntityManagerInterface $entityManager,
-        LogoUploader $uploader,
+        AccountManager $accountManager,
+        FinTsSymfonyAdapter $finTsAdapter,
+        SettingsManager $settingsManager,
+        #[MapQueryParameter] string $tab = 'general',
     ): Response {
-        $form = $this->createForm(AccountEditBasicType::class, $account, [
-            'action' => $this->generateUrl('app_settings_account_edit_basic', ['id' => $account->getId()]),
-            'validation_groups' => ['step1', 'step4'],
-        ]);
+        $tab = in_array($tab, self::TABS, true) ? $tab : 'general';
+        $bankError = null;
 
-        $form->handleRequest($request);
-
-        if ($form->isSubmitted() && $form->isValid()) {
-            /** @var UploadedFile $logoFile */
-            $logoFile = $form->get('logoFile')->getData();
-
-            if ($logoFile) {
-                $filename = $uploader->upload($logoFile);
-                $account->setLogo($filename);
+        if ('general' === $tab) {
+            $form = $this->createForm(AccountConnectionType::class, $account);
+        } elseif ('credentials' === $tab) {
+            $form = $this->createForm(AccountCredentialsType::class);
+        } else {
+            $tanModes = [];
+            try {
+                $tanModes = $finTsAdapter->getTanModes($account);
+            } catch (\Throwable $e) {
+                $bankError = $e->getMessage();
             }
-
-            $entityManager->persist($account);
-            $entityManager->flush();
-
-            $this->addFlash('success', 'Account updated');
-
-            return $this->redirectToRoute('app_settings_account_index', [], Response::HTTP_SEE_OTHER);
+            $form = $this->createForm(AccountTanType::class, null, ['tanModes' => $tanModes]);
         }
-
-        return $this->render('settings_account/editBasic.html.twig', [
-            'form' => $form,
-            'account' => $account,
-        ]);
-    }
-
-    #[Route('/{id}/edit-tan', name: 'app_settings_account_edit_tan', methods: ['POST', 'GET'])]
-    public function editTan(
-        Request $request,
-        Account $account,
-        EntityManagerInterface $entityManager,
-        Wrapper $finTsWrapper,
-    ): Response {
-
-        $tanModeChoices = [];
-        $formFinTsErrorMessage = '';
-
-        try {
-            $tanModeChoices = $finTsWrapper->getTanModeChoices($account);
-        } catch (\Exception $e) {
-            $formFinTsErrorMessage = str_replace("\n", '<br>', $e->getMessage());
-        }
-
-        $form = $this->createForm(AccountStep3Type::class, $account, [
-            'action' => $this->generateUrl('app_settings_account_edit_tan', ['id' => $account->getId()]),
-            'validation_groups' => 'step3',
-            'tanModeChoices' => $tanModeChoices,
-        ]);
-        $form->handleRequest($request);
-
-        if ($form->isSubmitted() && $form->isValid()) {
-            $entityManager->persist($account);
-            $entityManager->flush();
-
-            $this->addFlash('success', 'Account updated');
-
-            return $this->redirectToRoute('app_settings_account_index', [], Response::HTTP_SEE_OTHER);
-        }
-
-        return $this->render('settings_account/editTan.html.twig', [
-            'form' => $form,
-            'formFinTsErrorMessage' => $formFinTsErrorMessage,
-            'account' => $account,
-        ]);
-    }
-
-    #[Route('/{id}/edit-credentials', name: 'app_settings_account_edit_credentials', methods: ['POST', 'GET'])]
-    public function editCredentials(
-        Request $request,
-        Account $account,
-        AccountRepository $repository,
-        ParameterBagInterface $bag,
-    ): Response {
-        $form = $this->createForm(AccountStep2Type::class, $account, [
-            'action' => $this->generateUrl('app_settings_account_edit_credentials', ['id' => $account->getId()]),
-            'validation_groups' => 'step2',
-        ]);
-
-        // do not autofill username and password, it has to be reentered by the user every time due to security issues.
-        $form->get('username')->setData('');
-        $form->get('password')->setData('');
 
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $key = $bag->get('encryption_key');
-            if (0 === strlen($key)) {
-                throw new \Exception('Encryption key not set!');
-            }
+            match ($tab) {
+                'general' => $accountManager->save($account),
+                'credentials' => $accountManager->updateCredentials($account, (string) $form->get('username')->getData(), (string) $form->get('password')->getData()),
+                'tan' => $accountManager->saveTan($account, (string) $form->get('tanMechanism')->getData(), (string) $form->get('tanMediaName')->getData()),
+            };
+            $this->addFlash('success', sprintf('%s saved.', $account->getName()));
 
-            $repository->saveEncrypted($account->getId(), $account->getUsername(), $account->getPassword(), $key);
-
-            return $this->redirectToRoute('app_settings_account_index', [], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRoute('app_settings_account_edit', ['id' => $account->getId(), 'tab' => $tab], Response::HTTP_SEE_OTHER);
         }
 
-        return $this->render('settings_account/editCredentials.html.twig', [
-            'form' => $form,
+        return $this->render('settings_account/edit.html.twig', [
             'account' => $account,
+            'form' => $form,
+            'tab' => $tab,
+            'bankError' => $bankError,
+            'tanMedium' => $accountManager->getTanMediaName($account),
+            'transactionCount' => $accountManager->countTransactions($account),
+            'mainAccount' => $settingsManager->get(SettingsManager::SETTING_MAIN_ACCOUNT),
         ]);
     }
 
-    #[Route('/{id}/fetch-tan-media', name: 'app_settings_account_fetch_tan_media', methods: ['GET', 'POST'])]
-    public function fetchTanMedia(Request $request, Account $account, Wrapper $finTsWrapper): JsonResponse
+    #[Route('/{id}/logo', name: 'app_settings_account_logo', methods: ['POST'])]
+    public function refreshLogo(Account $account, Request $request, AccountManager $accountManager): Response
     {
-        if (!$request->query->has('tan-mode')) {
-            return new JsonResponse('', Response::HTTP_UNPROCESSABLE_ENTITY);
+        if ($this->isCsrfTokenValid('account-logo-'.$account->getId(), $request->request->getString('_token'))) {
+            $accountManager->refreshLogo($account)
+                ? $this->addFlash('success', 'Logo updated.')
+                : $this->addFlash('error', sprintf('No logo found on %s.', $account->getWebsite() ?: 'the bank website'));
         }
 
-        try {
-            $tanMedia = $finTsWrapper->getTanMediaChoices($account, $request->query->getInt('tan-mode'));
-        } catch (\Exception $e) {
-            return new JsonResponse('', Response::HTTP_UNPROCESSABLE_ENTITY);
+        return $this->redirectToRoute('app_settings_account_edit', ['id' => $account->getId()], Response::HTTP_SEE_OTHER);
+    }
+
+    #[Route('/{id}/delete', name: 'app_settings_account_delete', methods: ['POST'])]
+    public function delete(Account $account, Request $request, AccountManager $accountManager): Response
+    {
+        if (!$this->isCsrfTokenValid('account-delete-'.$account->getId(), $request->request->getString('_token'))) {
+            return $this->redirectToRoute('app_settings_account_edit', ['id' => $account->getId()], Response::HTTP_SEE_OTHER);
         }
 
-        return new JsonResponse($tanMedia);
+        $name = $account->getName();
+        if (!$accountManager->remove($account)) {
+            $this->addFlash('error', sprintf('%s still has imported transactions and stays.', $name));
+
+            return $this->redirectToRoute('app_settings_account_edit', ['id' => $account->getId()], Response::HTTP_SEE_OTHER);
+        }
+
+        $this->addFlash('success', sprintf('%s removed.', $name));
+
+        return $this->redirectToRoute('app_settings_account_index', [], Response::HTTP_SEE_OTHER);
     }
 }

@@ -1,0 +1,31 @@
+{#
+    Frame of the "Add bank connection" wizard. Child templates set `step` (1–3)
+    and fill the blocks "step_content" and "step_footer".
+#}
+{% extends 'base.html.twig' %}
+
+{% block title %}Add bank connection{% endblock %}
+
+{% block body %}
+<header class="h-14 shrink-0 flex items-center gap-2.5 px-5 border-b border-mm-border">
+    <a href="{{ path('app_settings_account_index') }}" class="text-mm-muted hover:text-mm-text">Accounts</a>
+    <span class="text-mm-muted">›</span>
+    <h1 class="mr-2 text-[17px] font-semibold tracking-[-.01em]">{{ account is defined and account and step > 1 ? account.name : 'Add bank connection' }}</h1>
+    <span class="text-xs text-mm-muted">Step {{ step }} of 3 · credentials are stored encrypted and only used to fetch statements</span>
+</header>
+
+<div class="flex-1 min-h-0 overflow-y-auto py-7 px-5 flex justify-center">
+    <section class="w-[880px] self-start bg-mm-surface border border-mm-border rounded-[10px] overflow-hidden">
+        <ol class="grid grid-cols-3 gap-2 pt-5 px-6">
+            {% for label in ['Connection', 'TAN procedure', 'Accounts'] %}
+                <li class="flex flex-col gap-2" {% if loop.index == step %}aria-current="step"{% endif %}>
+                    <span class="h-1 rounded-sm {{ loop.index <= step ? 'bg-mm-accent' : 'bg-mm-surface-2' }}"></span>
+                    <span class="text-xs {{ loop.index == step ? 'font-semibold text-mm-text' : 'text-mm-muted' }}">{{ loop.index }} · {{ label }}</span>
+                </li>
+            {% endfor %}
+        </ol>
+
+        {% block step_content %}{% endblock %}
+    </section>
+</div>
+{% endblock %}

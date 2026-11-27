@@ -10,6 +10,7 @@ use App\Lib\FinTs\TanRequiredException;
 use App\Lib\Transaction\ImportHandler;
 use Fhp\CurlException;
 use Fhp\Protocol\ServerException;
+use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
@@ -31,6 +32,7 @@ class AccountController extends AbstractController
         FinTsSymfonyAdapter $finTsAdapter,
         ImportHandler $importHandler,
         LoggerInterface $logger,
+        EntityManagerInterface $entityManager,
     ): Response {
         $account = $subAccount->getAccount();
         $view = ['subAccount' => $subAccount, 'days' => self::STATEMENT_DAYS];
@@ -57,6 +59,8 @@ class AccountController extends AbstractController
         }
 
         $stats = $importHandler->import($transactions, $subAccount);
+        $account->setLastFetchedAt(new \DateTimeImmutable());
+        $entityManager->flush();
 
         return $this->render('account/fetchStatements.html.twig', $view + [
             'state' => 'done',

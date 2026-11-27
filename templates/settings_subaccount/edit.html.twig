@@ -1,18 +1,47 @@
 {% extends 'base.html.twig' %}
 
+{% block title %}Edit account{% endblock %}
+
 {% block body %}
-    <twig:Header title=""></twig:Header>
-
-    <div class="grid grid-cols-6 gap-4 px-4 pt-6 dark:bg-gray-900">
-        <twig:Card title="Edit Subaccount" grid="col-start-2 col-end-5">
-            <turbo-frame id="mdl">
-
-                {% if app.request.headers.get('turbo-frame') is not empty %}
-                    <twig:ModalHeader><i class="fa-solid fa-tag me-2.5"></i>Edit Subaccount</twig:ModalHeader>
-                {% endif %}
-
-                {{ include('settings_subaccount/_form.html.twig') }}
-            </turbo-frame>
-        </twig:Card>
-    </div>
+{% import 'settings_account/_macros.html.twig' as ui %}
+<turbo-frame id="mdl">
+    {{ form_start(form) }}
+        <twig:Ui:ModalPanel title="{{ subAccount.description ?: 'Account ' ~ subAccount.accountNumber }}" subtitle="{{ subAccount.account.name }} · {{ ui.iban(subAccount.iban) }}" hint="esc close">
+            {% import 'settings_account/_macros.html.twig' as ui %}
+            <div class="flex flex-col gap-4">
+                {{ ui.field(form.description) }}
+                <div class="grid grid-cols-2 gap-4">
+                    <div><span class="mm-label">IBAN</span><input type="text" readonly value="{{ ui.iban(subAccount.iban) }}" class="mm-input h-[34px] font-num text-[12.5px] text-mm-muted"></div>
+                    <div><span class="mm-label">Account no.</span><input type="text" readonly value="{{ subAccount.accountNumber }}" class="mm-input h-[34px] font-num text-[12.5px] text-mm-muted"></div>
+                    <p class="col-span-2 -mt-2 mm-help">IBAN and account number come from the bank and can't be edited.</p>
+                </div>
+                <div>
+                    <span class="mm-label">Used as</span>
+                    <div role="radiogroup" aria-label="Used as" class="inline-flex border border-mm-border rounded-md overflow-hidden">
+                        {% for choice in form.usage %}
+                            <label class="cursor-pointer border-r border-mm-border last:border-r-0">
+                                <input type="radio" class="peer sr-only" name="{{ choice.vars.full_name }}" value="{{ choice.vars.value }}" {{ choice.vars.checked ? 'checked' }}>
+                                <span class="h-[30px] px-3 flex items-center text-[12.5px] text-mm-muted peer-checked:bg-mm-accent/15 peer-checked:text-mm-accent peer-checked:font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-mm-accent/40">{{ choice.vars.label }}</span>
+                            </label>
+                            {% do choice.setRendered %}
+                        {% endfor %}
+                    </div>
+                    <p class="mm-help">{{ subAccount.usage.hint }}</p>
+                </div>
+                <div class="flex flex-col border border-mm-border rounded-md divide-y divide-mm-border">
+                    {% for field, text in {main: 'Feeds Transactions and Overview. Only one Girokonto can be main.', enabled: 'Disabled accounts are skipped when fetching.'} %}
+                        <label class="flex items-center gap-3.5 py-3 px-3.5 cursor-pointer">
+                            <span class="flex-1 flex flex-col gap-0.5"><span class="font-medium">{{ form[field].vars.label }}</span><span class="text-xs text-mm-muted">{{ text }}</span></span>
+                            <span class="mm-switch">{{ form_widget(form[field], {attr: {role: 'switch'}}) }}<span></span></span>
+                        </label>
+                    {% endfor %}
+                </div>
+            </div>
+            <twig:block name="footer">
+                <twig:Ui:Button variant="secondary" data-action="mdl#close">Cancel</twig:Ui:Button>
+                <twig:Ui:Button type="submit">Save</twig:Ui:Button>
+            </twig:block>
+        </twig:Ui:ModalPanel>
+    {{ form_end(form) }}
+</turbo-frame>
 {% endblock %}

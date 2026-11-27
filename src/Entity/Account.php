@@ -48,9 +48,65 @@ class Account
     #[ORM\OneToMany(targetEntity: SubAccount::class, mappedBy: 'account', orphanRemoval: true)]
     private Collection $subAccounts;
 
+    /** Bank website, only used to fetch the logo (the FinTS host often belongs to a data centre) */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $website = null;
+
+    /** Public path of the fetched bank logo */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $logoPath = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $createdAt = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $lastFetchedAt = null;
+
     public function __construct()
     {
         $this->subAccounts = new ArrayCollection();
+        $this->createdAt = new \DateTimeImmutable();
+    }
+
+    public function getWebsite(): ?string
+    {
+        return $this->website;
+    }
+
+    public function setWebsite(?string $website): static
+    {
+        $this->website = $website;
+
+        return $this;
+    }
+
+    public function getLogoPath(): ?string
+    {
+        return $this->logoPath;
+    }
+
+    public function setLogoPath(?string $logoPath): static
+    {
+        $this->logoPath = $logoPath;
+
+        return $this;
+    }
+
+    public function getCreatedAt(): ?\DateTimeImmutable
+    {
+        return $this->createdAt;
+    }
+
+    public function getLastFetchedAt(): ?\DateTimeImmutable
+    {
+        return $this->lastFetchedAt;
+    }
+
+    public function setLastFetchedAt(?\DateTimeImmutable $lastFetchedAt): static
+    {
+        $this->lastFetchedAt = $lastFetchedAt;
+
+        return $this;
     }
 
     public function getId(): ?int

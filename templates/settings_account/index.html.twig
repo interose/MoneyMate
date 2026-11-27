@@ -1,113 +1,114 @@
 {% extends 'base.html.twig' %}
 
-{% block body %}
-    <twig:Header title="Accounts">
-        <div class="sm:flex">
-            <div class="flex items-center ml-auto space-x-2 sm:space-x-3">
-                <a
-                    class="px-3 py-2 text-xs font-medium text-center inline-flex items-center text-white bg-[#112D4E] rounded-lg hover:bg-[#112D4E]/90 focus:outline-none dark:bg-blue-600 dark:hover:bg-blue-700"
-                    href="{{ path('app_settings_account_step1') }}"
-                >
-                    <svg class="w-3 h-3 text-white me-2" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 24 24">
-                        <path fill-rule="evenodd" d="M2 12C2 6.477 6.477 2 12 2s10 4.477 10 10-4.477 10-10 10S2 17.523 2 12Zm11-4.243a1 1 0 1 0-2 0V11H7.757a1 1 0 1 0 0 2H11v3.243a1 1 0 1 0 2 0V13h3.243a1 1 0 1 0 0-2H13V7.757Z" clip-rule="evenodd"/>
-                    </svg>
-                    Account-Wizzard
-                </a>
-            </div>
-        </div>
-    </twig:Header>
+{% block title %}Accounts{% endblock %}
 
-    <twig:Content>
-        <table
-            class="min-w-full divide-y divide-gray-200 table-fixed dark:divide-gray-600"
-            data-controller="account-table"
-        >
-            <thead class="bg-gray-100 dark:bg-gray-700">
-            <tr>
-                <th scope="col" class="w-10 p-3 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400"></th>
-                <th scope="col" class="p-3 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400">Name</th>
-                <th scope="col" class="p-3 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400">BIC / BLZ</th>
-                <th scope="col" class="p-3 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400">HBCI</th>
-                <th scope="col" class="w-16 p-3 text-xs font-medium text-center text-gray-500 uppercase dark:text-gray-400">Logo</th>
-                <th scope="col" class="p-3 text-xs font-medium text-center text-gray-500 uppercase dark:text-gray-400">Colors</th>
-                <th scope="col" class="p-3 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400"></th>
-            </tr>
-            </thead>
-            <tbody class="bg-white divide-y divide-gray-200 dark:bg-gray-800 dark:divide-gray-700">
-            {% for account in accounts %}
-                <tr class="hover:bg-gray-100 dark:hover:bg-gray-700">
-                    <td class="p-3 text-xs font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">
-                        {% if account.subAccounts.count > 0 %}
-                            <a href="#" data-action="click->account-table#toggle" data-account-table-target-param="account-{{ account.id }}">
-                            <svg class="size-4 text-gray-500 dark:text-white" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24">
-                                <path class="subaccounts-expanded:hidden block" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m19 9-7 7-7-7"/>
-                                <path class="subaccounts-expanded:block hidden" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m5 15 7-7 7 7"/>
-                            </svg>
-                            </a>
-                        {% endif %}
-                    </td>
-                    <td class="p-3 text-xs font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">{{ account.name }}</td>
-                    <td class="p-3 text-xs font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">{{ account.bic }} / {{ account.bankCode }}</td>
-                    <td class="p-3 text-xs font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">{{ account.url }}</td>
-                    <td class="p-3 text-xs font-normal text-gray-500 whitespace-nowrap dark:text-gray-400 text-center"></td>
-                    <td class="p-3 text-xs font-normal text-gray-500 whitespace-nowrap dark:text-gray-400 text-center">
-                    </td>
-                    <td class="p-3 pe-6 space-x-2 text-gray-500 whitespace-nowrap text-right">
-                        <a href="{{ path('app_settings_account_edit_credentials', {'id': account.id}) }}" title="Edit credentials" data-turbo-frame="mdl"><i class="fa-solid fa-key"></i></a>
-                        <a href="{{ path('app_settings_account_edit_tan', {'id': account.id}) }}" title="Edit TAN Mode" data-turbo-frame="mdl"><i class="fa-regular fa-credit-card"></i></a>
-                        <a href="{{ path('app_settings_account_edit_basic', {'id': account.id}) }}" title="Edit" data-turbo-frame="mdl"><i class="fa-solid fa-pen"></i></a>
-                    </td>
-                </tr>
-                {% if account.subAccounts.count > 0 %}
-                    <tr id="account-{{ account.id }}" class="{% if editedAccountId != 0 and editedAccountId == account.id %}{% else %}hidden{% endif %}">
-                        <td class="p-3 text-xs font-normal text-gray-500 whitespace-nowrap dark:text-gray-400"></td>
-                        <td class="p-3" colspan="6">
-                            <h5 class="mb-3">Subaccounts</h5>
-                            <div class="flex flex-row flex-wrap gap-4">
-                                {% for subAccount in account.subAccounts %}
-                                    <a
-                                        href="{{ path('app_settings_subaccount_edit', {'id': subAccount.id}) }}"
-                                        data-turbo-frame="mdl"
-                                        class="block group relative text-xs font-normal p-4 border rounded-lg text-gray-600 dark:text-gray-400 bg-gray-50 space-y-1"
-                                    >
-                                        <i class="absolute invisible group-hover:visible top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-gray-600 text-2xl fa-solid fa-pen"></i>
-                                        <div class="group-hover:opacity-50">
-                                            {% if subAccount.description is empty %}
-                                            <p class="text-gray-500/50"><i>No description</i></p>
-                                            {% else %}
-                                            <p><b>{{ subAccount.description }}</b></p>
-                                            {% endif %}
-                                            <div class="flex flex-row">
-                                                <div class="text-gray-500/50 mr-4">IBAN</div>
-                                                <div class="grow flex justify-end"><b>{{ subAccount.iban }}</b></div>
-                                            </div>
-                                            <div class="flex flex-row">
-                                                <div class="text-gray-500/50 mr-4">Account Number</div>
-                                                <div class="grow flex justify-end"><b>{{ subAccount.accountNumber }}</b></div>
-                                            </div>
-                                            <div class="flex flex-row">
-                                                <div class="text-gray-500/50 mr-4">Enabled</div>
-                                                <div class="grow flex justify-end">
-                                                    {% if subAccount.enabled %}
-                                                        <i class="text-emerald-700 fa-solid fa-circle-check"></i>
-                                                    {% else %}
-                                                        <i class="text-red-700 fa-solid fa-circle-xmark"></i>
-                                                    {% endif %}
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </a>
-                                {% endfor %}
-                            </div>
-                        </td>
-                    </tr>
-                {% endif %}
+{% block body %}
+{% import 'settings_account/_macros.html.twig' as ui %}
+{% set usage_styles = {
+    checking: 'bg-mm-accent/15 text-mm-accent',
+    savings: 'bg-mm-income/15 text-mm-income',
+    depot: 'bg-mm-regex/15 text-mm-regex',
+    unused: 'bg-mm-surface-2 text-mm-muted',
+} %}
+{% set account_count = accounts|reduce((sum, a) => sum + a.subAccounts|length, 0) %}
+
+<twig:Ui:PageHeader title="Accounts" subtitle="{{ accounts|length }} bank {{ accounts|length == 1 ? 'connection' : 'connections' }} · {{ account_count }} accounts">
+    <twig:block name="actions">
+        <twig:Ui:Button href="{{ path('app_settings_account_step1') }}">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            Add bank connection
+        </twig:Ui:Button>
+    </twig:block>
+</twig:Ui:PageHeader>
+
+<div class="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col gap-4">
+    <twig:Ui:Notice>Transactions and Overview use the account marked <strong class="font-semibold">Main</strong>. Depots are already stored; the depot view comes later.</twig:Ui:Notice>
+
+    {% for account in accounts %}
+        <section class="bg-mm-surface border border-mm-border rounded-lg overflow-hidden">
+            <div class="flex items-center gap-3.5 py-3.5 px-4 border-b border-mm-border">
+                {{ ui.logo(account) }}
+                <div class="flex-1 min-w-0 flex flex-col gap-[3px]">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-sm font-semibold">{{ account.name }}</span>
+                        {% if tanMedia[account.id] %}<span class="text-[11.5px] py-px px-[7px] rounded bg-mm-surface-2 text-mm-muted">TAN · {{ tanMedia[account.id] }}</span>{% endif %}
+                    </div>
+                    <span class="font-num text-[11.5px] text-mm-muted truncate">BLZ {{ account.bankCode }} · {{ account.bic }} · {{ account.url|replace({'https://': '', 'http://': ''}) }}</span>
+                </div>
+                <span class="flex items-center gap-1.5 text-xs text-mm-muted">
+                    {% if account.lastFetchedAt %}
+                        {% set days = date().diff(account.lastFetchedAt).days %}
+                        <span class="w-1.5 h-1.5 rounded-full {{ days < 2 ? 'bg-mm-income' : 'bg-mm-warn' }}"></span>
+                        Fetched {{ days == 0 ? 'today, ' ~ account.lastFetchedAt|date('H:i') : (days == 1 ? 'yesterday' : days ~ ' days ago') }}
+                    {% else %}
+                        <span class="w-1.5 h-1.5 rounded-full bg-mm-border-strong"></span>Not fetched yet
+                    {% endif %}
+                </span>
+                <twig:Ui:Button variant="secondary" size="sm" href="{{ path('app_settings_account_edit', {id: account.id}) }}">Edit connection</twig:Ui:Button>
+            </div>
+
+            {% if account.subAccounts is empty %}
+                <div class="flex items-center gap-3 py-4 px-4 text-mm-muted">
+                    No accounts yet — the setup was not finished.
+                    <twig:Ui:Button size="sm" class="ml-auto" href="{{ path('app_settings_account_step2', {id: account.id}) }}">Continue setup</twig:Ui:Button>
+                </div>
             {% else %}
-                <tr>
-                    <td colspan="7" class="p-4 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400">No records found</td>
-                </tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </twig:Content>
+                <table class="mm-table table-fixed">
+                    <colgroup><col><col class="w-[150px]"><col class="w-[150px]"><col class="w-[150px]"><col class="w-[120px]"><col class="w-[90px]"><col class="w-14"></colgroup>
+                    <thead>
+                        <tr><th class="!pl-4">Account</th><th>Used as</th><th>Main</th><th class="num">Balance</th><th class="num">Transactions</th><th>Enabled</th><th><span class="sr-only">Edit</span></th></tr>
+                    </thead>
+                    <tbody>
+                        {% for sub in account.subAccounts %}
+                            {% set is_main = mainAccount and mainAccount.id == sub.id %}
+                            <tr class="{{ sub.enabled ? '' : 'opacity-50' }}">
+                                <td class="h-[52px] !pl-4">
+                                    <span class="flex flex-col gap-0.5 min-w-0">
+                                        <span class="font-medium truncate">{{ sub.description ?: 'Account ' ~ sub.accountNumber }}</span>
+                                        <span class="font-num text-[11.5px] text-mm-muted">{{ ui.iban(sub.iban) }}</span>
+                                    </span>
+                                </td>
+                                <td><span class="inline-flex items-center h-[22px] px-2 rounded text-xs font-medium {{ usage_styles[sub.usage.value] }}">{{ sub.usage.label }}</span></td>
+                                <td>
+                                    {% if is_main %}
+                                        <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-mm-accent">
+                                            <svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>Main account
+                                        </span>
+                                    {% elseif sub.canBeMain %}
+                                        <form method="post" action="{{ path('app_settings_subaccount_main', {id: sub.id}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('subaccount-' ~ sub.id) }}">
+                                            <button type="submit" class="text-xs text-mm-muted hover:text-mm-text">Set as main</button>
+                                        </form>
+                                    {% endif %}
+                                </td>
+                                <td class="num">{{ sub.currentBalance ? sub.currentBalance.balance|money : '—' }}</td>
+                                <td class="num {{ sub.transactions|length ? '' : 'muted' }}">{{ sub.transactions|length ?: '—' }}</td>
+                                <td>
+                                    <form method="post" action="{{ path('app_settings_subaccount_toggle', {id: sub.id}) }}" class="inline-flex">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('subaccount-' ~ sub.id) }}">
+                                        <button type="submit" role="switch" aria-checked="{{ sub.enabled ? 'true' : 'false' }}" aria-label="Account enabled" {{ is_main and sub.enabled ? 'disabled title="The main account stays enabled"' }}
+                                                class="group relative w-[26px] h-[14px] rounded-full bg-mm-border-strong aria-checked:bg-mm-accent disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mm-accent/40">
+                                            <span class="absolute top-[2px] left-[2px] w-2.5 h-2.5 rounded-full bg-white transition-transform group-aria-checked:translate-x-3"></span>
+                                        </button>
+                                    </form>
+                                </td>
+                                <td class="text-right">
+                                    <a href="{{ path('app_settings_subaccount_edit', {id: sub.id}) }}" data-turbo-frame="mdl" aria-label="Edit account" class="inline-flex w-7 h-7 items-center justify-center rounded-md text-mm-muted hover:text-mm-text hover:bg-mm-surface-2">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>
+                                    </a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+        </section>
+    {% else %}
+        <div class="mm-table-wrap">
+            <twig:Ui:EmptyState title="No bank connection yet" text="Connect your bank via FinTS/HBCI to fetch statements. Credentials are stored encrypted.">
+                <twig:block name="actions"><twig:Ui:Button href="{{ path('app_settings_account_step1') }}">Add bank connection</twig:Ui:Button></twig:block>
+            </twig:Ui:EmptyState>
+        </div>
+    {% endfor %}
+</div>
 {% endblock %}

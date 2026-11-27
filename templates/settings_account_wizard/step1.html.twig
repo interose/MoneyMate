@@ -1,45 +1,26 @@
-{% extends 'base.html.twig' %}
+{% extends 'settings_account_wizard/_layout.html.twig' %}
+{% set step = 1 %}
 
-{% block body %}
-    <twig:Header title="Add Account"></twig:Header>
-
-    <div class="grid grid-cols-8 gap-4 px-4 pt-6 dark:bg-gray-900">
-        <twig:Card grid="col-span-8 xl:col-start-2 xl:col-end-8">
-            <div class="border-b border-cream-border dark:border-dark-border pb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h3 class="text-xl font-bold text-primary-dark dark:text-primary-light">Bankverbindung einrichten</h3>
-                    <p class="text-xs text-text-muted leading-relaxed mt-1">Geben Sie hier Ihre Schnittstellendaten ein, um den elektronischen Abruf von Kontobewegungen zu aktivieren.</p>
-                </div>
-                <span class="bg-accent/10 text-accent font-bold px-3 py-1 rounded-full text-xs font-mono shrink-0">Schritt 1 von 3</span>
+{% block step_content %}
+{% import 'settings_account/_macros.html.twig' as ui %}
+{{ form_start(form, {action: path('app_settings_account_step1', {id: account ? account.id : null})}) }}
+    <div class="grid grid-cols-2 gap-x-5 gap-y-3.5 py-5 px-6">
+        {{ ui.field(form.name, {wide: true}) }}
+        {{ ui.field(form.url, {wide: true, mono: true}) }}
+        {{ ui.field(form.bankCode, {mono: true}) }}
+        {{ ui.field(form.bic, {mono: true}) }}
+        {{ ui.field(form.website, {mono: true, help: 'Empty: taken from the FinTS URL · only used to fetch the bank logo'}) }}
+        <div>
+            <span class="mm-label">Logo</span>
+            <div class="flex items-center gap-3 h-14 px-3 border border-mm-border rounded-md">
+                {{ ui.logo(account, 44) }}
+                <span class="text-xs text-mm-muted">{{ account and account.logoPath ? 'Found on ' ~ account.website : 'Fetched from the bank website when you continue' }}</span>
             </div>
-
-            <!-- Step Progress Indicator -->
-            <div class="w-full bg-cream-surface dark:bg-dark-border h-2 rounded-full overflow-hidden">
-                <div class="bg-primary h-full transition-all duration-300 ease-out" style="width: 33%;"></div>
-            </div>
-
-            {{ form_start(form) }}
-
-            <h4 class="text-xs font-bold uppercase tracking-wider text-accent border-b border-cream-border/50 dark:border-dark-border pb-1">Schritt 1: Bankzugangsdaten, egitimation & Online-Banking Login</h4>
-
-            <div class="grid grid-cols-2 gap-4">
-                <div>{{ form_row(form.name) }}</div>
-                <div>{{ form_row(form.url) }}</div>
-
-                <div>{{ form_row(form.bic) }}</div>
-                <div>{{ form_row(form.bankCode) }}</div>
-
-                <div>{{ form_row(form.username) }}</div>
-                <div>{{ form_row(form.password) }}</div>
-            </div>
-
-            <div class="flex justify-end">
-                <button class="text-white bg-green-700 hover:bg-green-800 focus:outline-none font-medium rounded-lg text-sm px-5 py-2 text-center mt-4 inline-flex items-center">
-                    <i class="fa-solid fa-floppy-disk me-2.5"></i>Next
-                </button>
-            </div>
-
-            {{ form_end(form) }}
-        </twig:Card>
+        </div>
+        <span class="col-span-2 h-px bg-mm-border my-1"></span>
+        {{ ui.field(form.username, {help: 'Stored encrypted'}) }}
+        {{ ui.field(form.password, {help: 'Stored encrypted'}) }}
     </div>
+    {{ include('settings_account_wizard/_footer.html.twig', {next_label: 'Continue'}) }}
+{{ form_end(form) }}
 {% endblock %}

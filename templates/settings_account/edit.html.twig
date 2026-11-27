@@ -1,0 +1,111 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ account.name }}{% endblock %}
+
+{% block body %}
+{% import 'settings_account/_macros.html.twig' as ui %}
+{% set tabs = {general: 'General', credentials: 'Login', tan: 'TAN procedure'} %}
+{% set sub_count = account.subAccounts|length %}
+
+<header class="h-14 shrink-0 flex items-center gap-2.5 px-5 border-b border-mm-border">
+    <a href="{{ path('app_settings_account_index') }}" class="text-mm-muted hover:text-mm-text">Accounts</a>
+    <span class="text-mm-muted">›</span>
+    <h1 class="mr-2 text-[17px] font-semibold tracking-[-.01em]">{{ account.name }}</h1>
+    <span class="text-xs text-mm-muted">Bank connection · {{ sub_count }} {{ sub_count == 1 ? 'account' : 'accounts' }}</span>
+</header>
+
+<div class="flex-1 min-h-0 overflow-y-auto py-7 px-5 flex justify-center gap-5 items-start">
+    <section class="w-[680px] bg-mm-surface border border-mm-border rounded-[10px] overflow-hidden">
+        <nav class="flex gap-1 px-4 pt-3 border-b border-mm-border" aria-label="Connection settings">
+            {% for key, label in tabs %}
+                <a href="{{ path('app_settings_account_edit', {id: account.id, tab: key}) }}" aria-current="{{ tab == key ? 'page' : 'false' }}"
+                   class="h-9 px-3 flex items-center border-b-2 -mb-px text-[13px] {{ tab == key ? 'border-mm-accent text-mm-text font-semibold' : 'border-transparent text-mm-muted hover:text-mm-text' }}">{{ label }}</a>
+            {% endfor %}
+        </nav>
+
+        {{ form_start(form, {action: path('app_settings_account_edit', {id: account.id, tab: tab}), attr: {'data-controller': 'search-filter', 'data-action': 'keydown.meta+enter->search-filter#submit keydown.ctrl+enter->search-filter#submit', 'data-search-filter-target': 'form'}}) }}
+            <div class="py-5 px-6">
+                {% if tab == 'general' %}
+                    <div class="grid grid-cols-2 gap-x-5 gap-y-3.5">
+                        {{ ui.field(form.name, {wide: true}) }}
+                        {{ ui.field(form.url, {wide: true, mono: true}) }}
+                        {{ ui.field(form.bankCode, {mono: true}) }}
+                        {{ ui.field(form.bic, {mono: true}) }}
+                        {{ ui.field(form.website, {mono: true, help: 'Used to fetch the bank logo; the FinTS host often belongs to a data centre'}) }}
+                        <div>
+                            <span class="mm-label">Logo</span>
+                            <div class="flex items-center gap-3 h-14 px-3 border border-mm-border rounded-md">
+                                {{ ui.logo(account, 44) }}
+                                <span class="flex-1 min-w-0 text-xs text-mm-muted truncate">{{ account.logoPath ? 'Found on ' ~ (account.website ?: 'the bank website') : 'No logo found yet' }}</span>
+                                <twig:Ui:Button type="submit" variant="secondary" size="sm" form="logo-form">Fetch again</twig:Ui:Button>
+                            </div>
+                        </div>
+                    </div>
+                {% elseif tab == 'credentials' %}
+                    <div class="flex flex-col gap-4">
+                        <twig:Ui:Notice>Stored encrypted (AES-256). Saved values are never shown again.</twig:Ui:Notice>
+                        <div class="grid grid-cols-2 gap-5">
+                            {{ ui.field(form.username, {help: 'Leave empty to keep the current one'}) }}
+                            {{ ui.field(form.password, {help: 'Leave empty to keep the current one'}) }}
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="flex flex-col gap-4">
+                        {% if bankError %}
+                            <twig:Ui:Notice tone="danger" title="The bank could not be asked for its TAN procedures.">{{ bankError }}</twig:Ui:Notice>
+                        {% endif %}
+                        {{ ui.tanFields(form, account, tanMedium) }}
+                        <p class="mm-help">The list comes fresh from your bank each time this tab opens — handy after you changed the method in online banking.</p>
+                    </div>
+                {% endif %}
+            </div>
+            <div class="flex items-center gap-2.5 py-3.5 px-6 border-t border-mm-border">
+                <span class="font-num text-[11.5px] text-mm-muted">⌘↵ save</span>
+                <twig:Ui:Button variant="secondary" class="ml-auto" href="{{ path('app_settings_account_index') }}">Cancel</twig:Ui:Button>
+                <twig:Ui:Button type="submit">Save {{ tabs[tab]|lower }}</twig:Ui:Button>
+            </div>
+        {{ form_end(form) }}
+        <form id="logo-form" method="post" action="{{ path('app_settings_account_logo', {id: account.id}) }}" hidden>
+            <input type="hidden" name="_token" value="{{ csrf_token('account-logo-' ~ account.id) }}">
+        </form>
+    </section>
+
+    <div class="w-[320px] flex flex-col gap-4">
+        <section class="bg-mm-surface border border-mm-border rounded-[10px] p-4 flex flex-col gap-3.5">
+            <div class="flex items-center gap-3">
+                {{ ui.logo(account, 44) }}
+                <div class="flex flex-col gap-0.5">
+                    <span class="font-semibold">{{ account.name }}</span>
+                    {% if account.createdAt %}<span class="text-xs text-mm-muted">Connected since {{ account.createdAt|date('m.Y') }}</span>{% endif %}
+                </div>
+            </div>
+            <dl class="grid grid-cols-[90px_1fr] gap-y-2 text-[12.5px]">
+                <dt class="text-mm-muted">Last fetch</dt>
+                <dd>{{ account.lastFetchedAt ? account.lastFetchedAt|date('d.m.Y, H:i') : 'Not yet' }}</dd>
+                <dt class="text-mm-muted">TAN</dt>
+                <dd>{{ tanMedium ?: '—' }}</dd>
+                <dt class="text-mm-muted">Accounts</dt>
+                <dd>
+                    {% for sub in account.subAccounts %}
+                        {{ sub.description ?: sub.usage.label }}{% if mainAccount and mainAccount.id == sub.id %} <span class="text-mm-accent">★ main</span>{% endif %}{{ not loop.last ? ', ' }}
+                    {% else %}—{% endfor %}
+                </dd>
+            </dl>
+            <a href="{{ path('app_settings_account_index') }}" class="text-[12.5px] text-mm-accent hover:underline">Manage accounts →</a>
+        </section>
+
+        <section class="border border-mm-danger/40 rounded-[10px] p-4 flex flex-col gap-2">
+            <span class="font-semibold">Remove connection</span>
+            {% if transactionCount > 0 %}
+                <span class="text-xs text-mm-muted leading-normal">{{ transactionCount }} imported transactions belong to this connection, so it can't be removed. Disable its accounts instead.</span>
+            {% else %}
+                <span class="text-xs text-mm-muted leading-normal">Deletes the stored credentials and the accounts of this connection.</span>
+                <form method="post" action="{{ path('app_settings_account_delete', {id: account.id}) }}" data-turbo-confirm="Remove {{ account.name }}?">
+                    <input type="hidden" name="_token" value="{{ csrf_token('account-delete-' ~ account.id) }}">
+                    <twig:Ui:Button type="submit" variant="danger" size="sm">Remove {{ account.name }}…</twig:Ui:Button>
+                </form>
+            {% endif %}
+        </section>
+    </div>
+</div>
+{% endblock %}
