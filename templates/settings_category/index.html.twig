@@ -1,45 +1,206 @@
 {% extends 'base.html.twig' %}
 
+{% block title %}Categories{% endblock %}
+
+{% macro euro(cents, decimals = 2) %}{{ (cents / 100)|number_format(decimals, ',', '.') }}{% endmacro %}
+
 {% block body %}
-<turbo-frame id="category-panel">
-    <!-- Detail panel -->
-    <div
-        data-category-manager-target="detailPanel"
-        class="flex flex-col flex-1 overflow-hidden"
-    >
-        <!-- Group edit bar -->
-        {% include 'settings_category_group/_editBar.html.twig' with { 'group': group } %}
+{% import _self as fmt %}
+{% set month_name = month|date('F') %}
+{% set category_count = groups|reduce((sum, g) => sum + g.count, 0) + ungrouped|length %}
 
-        <!-- Categories subheader -->
-        <div class="flex items-center justify-between px-6 py-3 border-b border-white/[.07] flex-shrink-0">
-            <span class="text-[11px] font-semibold tracking-[.07em] uppercase text-white/40">Categories</span>
-            <a
-                href="{{ path('app_settings_category_new', {'id': group.id}) }}"
-                class="inline-flex items-center gap-[5px] text-[12px] font-medium text-accent hover:text-white transition-colors cursor-pointer border-0 bg-transparent"
-                data-turbo-frame="mdl"
-                data-modal-width="400px"
-            >
-                <svg class="w-[13px] h-[13px]" viewBox="0 0 13 13" fill="none"><path d="M6.5 2v9M2 6.5h9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-                Add category
-            </a>
+<twig:Ui:PageHeader title="Categories" subtitle="{{ groups|length }} groups · {{ category_count }} categories · budgets per month">
+    <twig:block name="actions">
+        <form action="{{ path('app_settings_categorygroup_new') }}" method="post">
+            <input type="hidden" name="_token" value="{{ csrf_token('category-group-new') }}">
+            <twig:Ui:Button type="submit">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                New group
+            </twig:Ui:Button>
+        </form>
+    </twig:block>
+</twig:Ui:PageHeader>
+
+<div class="flex-1 min-h-0 flex">
+    {# Groups #}
+    <aside class="w-[320px] shrink-0 flex flex-col border-r border-mm-border bg-mm-surface">
+        <div class="shrink-0 grid grid-cols-[1fr_110px] items-center h-[38px] px-4 border-b border-mm-border text-[11px] font-semibold uppercase tracking-[.06em] text-mm-muted">
+            <span>Group</span><span class="text-right">Spent / budget</span>
         </div>
-
-        <!-- Categories list -->
-        <div class="scroll-area flex-1 overflow-y-auto" id="categoryList">
-
-            {% for category in categories %}
-                <div
-                    class="group flex items-center gap-4 px-6 py-[11px] border-b border-white/[.05] hover:bg-white/[.025] transition-colors"
-                    id="category-list-item-{{ category.id }}"
-                >
-                    {% include 'settings_category/_row.html.twig' with { 'category': category } %}
-                </div>
-            {% else %}
-                <div class="flex flex-col items-center justify-center h-32 gap-2">
-                    <p class="text-[12.5px] text-white/25">No categories yet</p>
-                </div>
+        <nav class="flex-1 min-h-0 overflow-y-auto" aria-label="Category groups">
+            {% for row in groups %}
+                {% set g = row.group %}
+                {% set over = row.budget and row.spent > row.budget %}
+                {% set active = group and group.id == g.id %}
+                <a href="{{ path('app_settings_category_index', {group: g.id}) }}" aria-current="{{ active ? 'page' : 'false' }}"
+                   class="flex flex-col gap-1.5 py-3 px-4 border-b border-mm-grid hover:bg-mm-surface-2 {{ active ? 'bg-mm-accent/15 shadow-[inset_3px_0_0_rgb(var(--mm-accent))] hover:bg-mm-accent/15' }}">
+                    <span class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-[3px] shrink-0" style="background: {{ g.color|default('#8B919C') }}"></span>
+                        <span class="flex-1 font-medium truncate">{{ g.name }}</span>
+                        <span class="font-num text-[11px] text-mm-muted">{{ row.count }}</span>
+                        <span class="w-[110px] text-right font-num text-[11.5px] {{ over ? 'text-mm-danger' : (row.spent < 0 ? 'text-mm-income' : 'text-mm-muted') }}">
+                            {% if row.budget %}{{ fmt.euro(max(row.spent, 0)) }} / {{ fmt.euro(row.budget, 0) }}
+                            {% elseif row.spent < 0 %}+{{ fmt.euro(-row.spent) }}
+                            {% elseif row.spent > 0 %}{{ fmt.euro(row.spent) }}
+                            {% else %}—{% endif %}
+                        </span>
+                    </span>
+                    {% if row.budget %}
+                        <span class="ml-[18px] h-1 rounded-sm bg-mm-surface-2 overflow-hidden">
+                            <span class="block h-1" style="width: {{ min(100, (max(row.spent, 0) / row.budget * 100)|round) }}%; background: {{ over ? '#a35' : g.color|default('#8B919C') }}"></span>
+                        </span>
+                    {% endif %}
+                </a>
             {% endfor %}
+            <a href="{{ path('app_settings_category_index', {group: 'ungrouped'}) }}" aria-current="{{ group ? 'false' : 'page' }}"
+               class="flex items-center gap-2 py-3 px-4 border-b border-mm-grid hover:bg-mm-surface-2 {{ group ? '' : 'bg-mm-accent/15 shadow-[inset_3px_0_0_rgb(var(--mm-accent))]' }}">
+                <span class="w-2.5 h-2.5 rounded-[3px] border-[1.5px] border-dashed border-mm-muted"></span>
+                <span class="flex-1 font-medium text-mm-muted">Ungrouped</span>
+                <span class="font-num text-[11px] text-mm-muted">{{ ungrouped|length }}</span>
+                <span class="w-[110px]"></span>
+            </a>
+        </nav>
+        <div class="shrink-0 flex justify-between items-center h-11 px-4 border-t border-mm-border text-xs text-mm-muted">
+            <span>Total budget</span>
+            <span class="font-num text-mm-text">{{ totalBudget ? fmt.euro(totalSpent) ~ ' / ' ~ fmt.euro(totalBudget, 0) ~ ' €' : '—' }}</span>
         </div>
-    </div>
-</turbo-frame>
+    </aside>
+
+    {# Selected group #}
+    <section class="flex-1 min-w-0 overflow-y-auto">
+        {% if group %}
+            {% set budget = selected.budget %}
+            {% set group_spent = selected.spent %}
+            {% set over_pct = budget ? ((group_spent - budget) / budget * 100)|round : 0 %}
+            {% set scale = max(group_spent, budget, 1) %}
+            {{ form_start(form, {attr: {class: 'grid grid-cols-2 gap-6 py-[18px] px-6 border-b border-mm-border', 'data-controller': 'autosubmit', 'data-action': 'change->autosubmit#submit'}}) }}
+                <div class="flex flex-col gap-3.5">
+                    <div>
+                        <label class="mm-label" for="{{ form.name.vars.id }}">Group name</label>
+                        {{ form_widget(form.name, {attr: {class: 'mm-input h-[34px]', 'aria-invalid': form.name.vars.errors|length ? 'true' : 'false'}}) }}
+                        {% for error in form.name.vars.errors %}<p class="mm-error">{{ error.message }}</p>{% endfor %}
+                    </div>
+                    <div>
+                        <span class="mm-label">Colour · 12-bit rainbow</span>
+                        <div role="radiogroup" aria-label="Group colour" class="flex flex-wrap gap-1.5">
+                            {% for choice in form.color %}
+                                <label class="relative cursor-pointer">
+                                    <input type="radio" class="peer sr-only" name="{{ choice.vars.full_name }}" value="{{ choice.vars.value }}" {{ choice.vars.checked ? 'checked' }} aria-label="{{ choice.vars.value }}">
+                                    <span class="block w-6 h-6 rounded-md peer-checked:shadow-[0_0_0_2px_rgb(var(--mm-bg)),0_0_0_4px_rgb(var(--mm-text))] peer-focus-visible:shadow-[0_0_0_2px_rgb(var(--mm-bg)),0_0_0_4px_rgb(var(--mm-accent))]" style="background: {{ choice.vars.value }}"></span>
+                                </label>
+                                {% do choice.setRendered %}
+                            {% endfor %}
+                        </div>
+                        {% for error in form.color.vars.errors %}<p class="mm-error">{{ error.message }}</p>{% endfor %}
+                    </div>
+                    <div class="flex gap-[18px] text-[12.5px]">
+                        {% for field in [form.showOnOverview, form.fixedCost] %}
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                {{ form_widget(field, {attr: {class: 'm-0 accent-[rgb(var(--mm-accent))]'}}) }}{{ field.vars.label }}
+                            </label>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-3 p-4 rounded-lg border border-mm-border bg-mm-surface">
+                    <div class="flex items-center gap-2.5">
+                        <label class="mm-label flex-1 mb-0" for="{{ form.budget.vars.id }}">Monthly budget</label>
+                        <span class="flex items-center gap-1.5 h-[30px] px-2.5 rounded-md border border-mm-border bg-mm-bg focus-within:border-mm-accent focus-within:shadow-[0_0_0_2px_rgb(var(--mm-accent)/.15)]">
+                            {{ form_widget(form.budget, {attr: {class: 'w-16 bg-transparent outline-none text-right font-num text-sm text-mm-text', placeholder: '—', 'aria-label': 'Monthly budget in euro'}}) }}
+                            <span class="text-mm-muted">€</span>
+                        </span>
+                    </div>
+                    {% for error in form.budget.vars.errors %}<p class="mm-error">{{ error.message }}</p>{% endfor %}
+                    <div class="flex items-baseline gap-2">
+                        <span class="font-num text-[22px] font-medium {{ group_spent < 0 ? 'text-mm-income' }}">{{ group_spent < 0 ? '+' ~ fmt.euro(-group_spent) : fmt.euro(group_spent) }} €</span>
+                        <span class="text-xs text-mm-muted">{{ group_spent < 0 ? 'received' : 'spent' }} in {{ month_name }}</span>
+                        {% if budget %}
+                            <span class="ml-auto inline-flex items-center h-[22px] px-2 rounded text-xs font-medium {{ over_pct > 0 ? 'bg-mm-danger/15 text-mm-danger' : 'bg-mm-income/15 text-mm-income' }}">
+                                {{ over_pct > 0 ? '+' ~ over_pct ~ ' % over' : fmt.euro(budget - group_spent) ~ ' € left' }}
+                            </span>
+                        {% endif %}
+                    </div>
+                    {% if budget %}
+                        <div class="relative h-2 rounded bg-mm-surface-2">
+                            <div class="absolute inset-y-0 left-0 rounded" style="width: {{ (max(group_spent, 0) / scale * 100)|round }}%; background: {{ group_spent > budget ? '#a35' : group.color|default('#8B919C') }}"></div>
+                            <div class="absolute -top-[3px] w-0.5 h-3.5 bg-mm-text" style="left: {{ (budget / scale * 100)|round }}%" title="Budget"></div>
+                        </div>
+                    {% endif %}
+                    <div class="flex justify-between text-[11.5px] text-mm-muted">
+                        <span>6-month average <span class="font-num text-mm-text">{{ fmt.euro(selected.average, 0) }} €</span></span>
+                        {% if selected.average > 0 %}
+                            <span>Suggested <span class="font-num text-mm-text">{{ fmt.euro((selected.average / 1000)|round(0, 'ceil') * 1000, 0) }} €</span></span>
+                        {% endif %}
+                    </div>
+                </div>
+            {{ form_end(form) }}
+        {% endif %}
+
+        <div class="flex items-center pt-3 pb-2 px-6">
+            <span class="text-[11px] font-semibold uppercase tracking-[.06em] text-mm-muted">{{ group ? 'Categories in ' ~ group.name : 'Categories without a group' }}</span>
+            {% if group and categories|length == 0 %}
+                <form action="{{ path('app_settings_categorygroup_delete', {id: group.id}) }}" method="post" class="ml-auto">
+                    <input type="hidden" name="_token" value="{{ csrf_token('category-group-delete-' ~ group.id) }}">
+                    <twig:Ui:Button type="submit" variant="danger" size="sm">Delete group</twig:Ui:Button>
+                </form>
+            {% endif %}
+        </div>
+
+        <div class="mm-table-wrap mx-6">
+            <table class="mm-table table-fixed">
+                <colgroup><col><col class="w-[90px]"><col class="w-[120px]"><col class="w-[130px]"><col class="w-[100px]"><col class="w-[80px]"><col class="w-12"></colgroup>
+                <thead>
+                    <tr><th>Category</th><th class="num">Rules</th><th class="num">Transactions</th><th class="num">Spent {{ month|date('M') }}</th><th class="text-center">Overview</th><th class="text-center">Tree</th><th><span class="sr-only">Actions</span></th></tr>
+                </thead>
+                <tbody>
+                    {% for category in categories %}
+                        {% set use = usage[category.id] ?? {transactions: 0, rules: 0} %}
+                        {% set cat_spent = spent[category.id] ?? 0 %}
+                        <tr>
+                            <td>
+                                <span class="flex items-center gap-2 min-w-0">
+                                    <span class="w-[7px] h-[7px] rounded-[2px] shrink-0" style="background: {{ group ? group.color|default('#8B919C') : '#8B919C' }}"></span>
+                                    <a href="{{ path('app_settings_category_edit', {id: category.id}) }}" data-turbo-frame="mdl" class="font-medium truncate hover:underline">{{ category.name }}</a>
+                                </span>
+                            </td>
+                            <td class="num {{ use.rules ? '' : 'muted' }}">{{ use.rules ?: 'none' }}</td>
+                            <td class="num">{{ use.transactions }}</td>
+                            <td class="num {{ cat_spent < 0 ? 'text-mm-income' : (cat_spent == 0 ? 'muted') }}">{{ cat_spent == 0 ? '—' : (cat_spent < 0 ? '+' ~ fmt.euro(-cat_spent) : fmt.euro(cat_spent)) ~ (cat_spent != 0 ? ' €') }}</td>
+                            {% for flag, on in {overview: not category.dashboardIgnore, tree: not category.treeIgnore} %}
+                                <td class="text-center">
+                                    <form action="{{ path('app_settings_category_toggle', {id: category.id, flag: flag}) }}" method="post" class="inline-flex">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('category-toggle-' ~ category.id) }}">
+                                        <button type="submit" role="switch" aria-checked="{{ on ? 'true' : 'false' }}" aria-label="{{ flag == 'overview' ? 'Show on Overview' : 'Show in tree' }}"
+                                                class="group relative w-[26px] h-[14px] rounded-full bg-mm-border-strong aria-checked:bg-mm-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mm-accent/40">
+                                            <span class="absolute top-[2px] left-[2px] w-2.5 h-2.5 rounded-full bg-white transition-transform group-aria-checked:translate-x-3"></span>
+                                        </button>
+                                    </form>
+                                </td>
+                            {% endfor %}
+                            <td class="text-right">
+                                <a href="{{ path('app_settings_category_edit', {id: category.id}) }}" data-turbo-frame="mdl" aria-label="Edit {{ category.name }}" class="inline-flex w-7 h-7 items-center justify-center rounded-md text-mm-muted hover:text-mm-text hover:bg-mm-surface-2">
+                                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                                </a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    <tr>
+                        <td colspan="7">
+                            <form action="{{ path('app_settings_category_new') }}" method="post" class="flex items-center gap-2 text-mm-muted">
+                                <input type="hidden" name="_token" value="{{ csrf_token('category-new') }}">
+                                <input type="hidden" name="group" value="{{ group ? group.id : '' }}">
+                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                                <input type="text" name="name" required placeholder="New category name, ↵ to add" aria-label="New category" autocomplete="off"
+                                       class="flex-1 bg-transparent outline-none text-[12.5px] text-mm-text placeholder:text-mm-muted">
+                            </form>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="py-3 px-6 text-xs text-mm-muted">
+            Categories without a rule are only assigned by hand · <a href="{{ path('app_settings_rule_index') }}" class="text-mm-accent hover:underline">Manage rules →</a>
+        </p>
+    </section>
+</div>
 {% endblock %}

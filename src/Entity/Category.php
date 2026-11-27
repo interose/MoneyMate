@@ -22,7 +22,6 @@ class Category
 
     #[ORM\ManyToOne(inversedBy: 'categories')]
     #[ORM\JoinColumn(nullable: true)]
-    #[Assert\NotBlank]
     private ?CategoryGroup $categoryGroup = null;
 
     /**

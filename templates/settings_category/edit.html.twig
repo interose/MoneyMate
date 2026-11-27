@@ -1,17 +1,39 @@
 {% extends 'base.html.twig' %}
 
+{% block title %}Edit category{% endblock %}
+
 {% block body %}
-    <twig:Header title=""></twig:Header>
-
-    <div class="grid grid-cols-6 gap-4 px-4 pt-6 dark:bg-gray-900">
-        <twig:Card title="Edit Category" grid="col-start-2 col-end-5">
-            <turbo-frame id="mdl">
-                {% if app.request.headers.get('turbo-frame') is not empty %}
-                    <twig:ModalHeader><i class="fa-solid fa-tag me-2.5"></i>Edit Category</twig:ModalHeader>
+<turbo-frame id="mdl">
+    {{ form_start(form) }}
+        <twig:Ui:ModalPanel title="{{ category.name }}" subtitle="{{ usage.transactions }} transactions · {{ usage.rules }} rules">
+            <div class="flex flex-col gap-4">
+                <div>
+                    <label class="mm-label" for="{{ form.name.vars.id }}">Name</label>
+                    {{ form_widget(form.name, {attr: {class: 'mm-input h-[34px]', 'aria-invalid': form.name.vars.errors|length ? 'true' : 'false'}}) }}
+                    {% for error in form.name.vars.errors %}<p class="mm-error">{{ error.message }}</p>{% endfor %}
+                </div>
+                <div>
+                    <label class="mm-label" for="{{ form.categoryGroup.vars.id }}">Group</label>
+                    {{ form_widget(form.categoryGroup, {attr: {class: 'mm-input h-[34px] cursor-pointer'}}) }}
+                </div>
+                <div class="flex gap-[18px] text-[12.5px]">
+                    {% for field in [form.dashboardIgnore, form.treeIgnore] %}
+                        <label class="flex items-center gap-2 cursor-pointer">{{ form_widget(field, {attr: {class: 'm-0 accent-[rgb(var(--mm-accent))]'}}) }}{{ field.vars.label }}</label>
+                    {% endfor %}
+                </div>
+                {% if usage.transactions or usage.rules %}
+                    <p class="mm-help">Categories that are still used by transactions or rules can't be deleted.</p>
                 {% endif %}
-
-                {{ include('settings_category/_form.html.twig') }}
-            </turbo-frame>
-        </twig:Card>
-    </div>
+            </div>
+            <twig:block name="footer">
+                {% if not usage.transactions and not usage.rules %}
+                    <twig:Ui:Button type="submit" variant="danger" formaction="{{ path('app_settings_category_delete', {id: category.id}) }}" formnovalidate>Delete</twig:Ui:Button>
+                {% endif %}
+                <twig:Ui:Button variant="secondary" data-action="mdl#close">Cancel</twig:Ui:Button>
+                <twig:Ui:Button type="submit">Save</twig:Ui:Button>
+            </twig:block>
+        </twig:Ui:ModalPanel>
+        <input type="hidden" name="_token" value="{{ csrf_token('category-delete-' ~ category.id) }}">
+    {{ form_end(form) }}
+</turbo-frame>
 {% endblock %}

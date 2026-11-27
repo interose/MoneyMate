@@ -52,19 +52,64 @@ SQL;
         return array_values($nested);
     }
 
-    public function findBySearch(?string $sort = null, string $direction = 'DESC')
+    /**
+     * Spent per category and month: debits positive, credits negative. Split parts count for their own category.
+     *
+     * @return array<int, array<string, int>> [categoryId => ['2026-11' => cents]]
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function getSpentByMonth(\DateTimeInterface $from, \DateTimeInterface $to): array
     {
-        $qb = $this->createQueryBuilder('c');
+        $sql = <<<SQL
+SELECT x.category_id, DATE_FORMAT(x.valuta_date, '%Y-%m') AS month, SUM(x.signed) AS spent
+FROM (
+    SELECT t.category_id, t.valuta_date, CASE WHEN t.credit_debit = 'credit' THEN -t.amount ELSE t.amount END AS signed
+    FROM transaction t
+    WHERE t.category_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM split_transaction s WHERE s.transaction_id = t.id)
+    UNION ALL
+    SELECT s.category_id, t.valuta_date, CASE WHEN t.credit_debit = 'credit' THEN -s.amount ELSE s.amount END AS signed
+    FROM split_transaction s
+    JOIN transaction t ON t.id = s.transaction_id
+) x
+WHERE x.valuta_date >= :from AND x.valuta_date < :to
+GROUP BY x.category_id, month
+SQL;
+        $rows = $this->getEntityManager()->getConnection()->executeQuery($sql, [
+            'from' => $from->format('Y-m-d'),
+            'to' => $to->format('Y-m-d'),
+        ])->fetchAllAssociative();
 
-        if ($sort) {
-            if ('group' === $sort) {
-                $qb->leftJoin('c.categoryGroup', 'cg');
-                $qb->orderBy('cg.name', $direction);
-            } else {
-                $qb->orderBy('c.'.$sort, $direction);
-            }
+        $spent = [];
+        foreach ($rows as $row) {
+            $spent[(int) $row['category_id']][$row['month']] = (int) $row['spent'];
         }
 
-        return $qb->getQuery()->getResult();
+        return $spent;
+    }
+
+    /**
+     * How often each category is used.
+     *
+     * @return array<int, array{transactions: int, rules: int}>
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function getUsage(): array
+    {
+        $sql = <<<SQL
+SELECT c.id,
+    (SELECT COUNT(*) FROM transaction t WHERE t.category_id = c.id)
+        + (SELECT COUNT(*) FROM split_transaction s WHERE s.category_id = c.id) AS transactions,
+    (SELECT COUNT(*) FROM category_assignment_rule r WHERE r.category_id = c.id) AS rules
+FROM category c
+SQL;
+        $usage = [];
+        foreach ($this->getEntityManager()->getConnection()->executeQuery($sql)->fetchAllAssociative() as $row) {
+            $usage[(int) $row['id']] = ['transactions' => (int) $row['transactions'], 'rules' => (int) $row['rules']];
+        }
+
+        return $usage;
     }
 }

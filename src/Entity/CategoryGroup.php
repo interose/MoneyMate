@@ -18,19 +18,31 @@ class CategoryGroup
 
     #[ORM\Column(length: 255)]
     #[Assert\NotBlank]
-    #[Assert\Length(max: 255, min: 5)]
+    #[Assert\Length(max: 255)]
     private ?string $name = null;
 
     /**
      * @var Collection<int, Category>
      */
-    #[ORM\OneToMany(targetEntity: Category::class, mappedBy: 'categoryGroup', orphanRemoval: true)]
+    #[ORM\OneToMany(targetEntity: Category::class, mappedBy: 'categoryGroup')]
+    #[ORM\OrderBy(['name' => 'ASC'])]
     private Collection $categories;
 
     #[ORM\Column(length: 255, nullable: true)]
     #[Assert\NotBlank]
     #[Assert\CssColor]
     private ?string $color = null;
+
+    /** Monthly budget in cents; null = no budget */
+    #[ORM\Column(nullable: true)]
+    #[Assert\PositiveOrZero]
+    private ?int $budget = null;
+
+    #[ORM\Column(options: ['default' => true])]
+    private bool $showOnOverview = true;
+
+    #[ORM\Column(options: ['default' => false])]
+    private bool $fixedCost = false;
 
     public function __construct()
     {
@@ -97,6 +109,42 @@ class CategoryGroup
     public function setColor(?string $color): static
     {
         $this->color = $color;
+
+        return $this;
+    }
+
+    public function getBudget(): ?int
+    {
+        return $this->budget;
+    }
+
+    public function setBudget(?int $budget): static
+    {
+        $this->budget = $budget ?: null;
+
+        return $this;
+    }
+
+    public function isShowOnOverview(): bool
+    {
+        return $this->showOnOverview;
+    }
+
+    public function setShowOnOverview(bool $showOnOverview): static
+    {
+        $this->showOnOverview = $showOnOverview;
+
+        return $this;
+    }
+
+    public function isFixedCost(): bool
+    {
+        return $this->fixedCost;
+    }
+
+    public function setFixedCost(bool $fixedCost): static
+    {
+        $this->fixedCost = $fixedCost;
 
         return $this;
     }
