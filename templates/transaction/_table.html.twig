@@ -1,41 +1,41 @@
-<table class="w-full border-collapse" style="table-layout:fixed">
+{# Transaction grid: dense .mm-grid (see /styleguide). Rows are updated one by one through row.stream.html.twig. #}
+<table class="mm-grid table-fixed">
     <colgroup>
-        <col class="c-date">
-        <col class="c-receiver">
-        <col class="c-category">
-        <col class="c-amount">
+        <col class="w-[68px]">
+        <col class="w-[230px]">
+        <col>
+        <col class="w-[250px]">
+        <col class="w-[120px]">
     </colgroup>
-    <thead class="bg-bg">
-    <tr class="border-b border-white/[.07]">
-        <th class="py-3 px-3 text-left text-[10.5px] font-semibold tracking-[.07em] uppercase text-white/40">Datum</th>
-        <th class="py-3 px-3 text-left text-[10.5px] font-semibold tracking-[.07em] uppercase text-white/40">Empfänger / Sender</th>
-        <th class="py-3 px-3 text-left text-[10.5px] font-semibold tracking-[.07em] uppercase text-white/40">Kategorie</th>
-        <th class="py-3 px-3 text-right text-[10.5px] font-semibold tracking-[.07em] uppercase text-white/40">Betrag</th>
-    </tr>
+    <thead>
+        <tr>
+            <th>Date</th>
+            <th>Payee / sender</th>
+            <th>Purpose</th>
+            <th>Category</th>
+            <th class="num">Amount</th>
+        </tr>
     </thead>
     <tbody>
     {% for transaction in transactions %}
         {% if transaction.hasSplitTransactions %}
             {% for splitTransaction in transaction.splitTransactions %}
-                <tr id="split-transaction-list-item-{{ splitTransaction.id }}"
-                {% if loop.last %}
-                    class="data-row border-b border-white/[.07] bg-white/[.018] hover:bg-white/[.035] transition-colors"
-                {% else %}
-                    class="data-row border-b border-dashed border-white/[.06] bg-white/[.018] hover:bg-white/[.035] transition-colors"
-                {% endif %}
-                >
-                    {% include 'transaction/_rowSplitTransaction.html.twig' with { 'transaction': transaction, 'splitTransaction': splitTransaction, 'first': loop.first } %}
+                <tr id="split-transaction-list-item-{{ splitTransaction.id }}">
+                    {% include 'transaction/_rowSplitTransaction.html.twig' with {transaction: transaction, splitTransaction: splitTransaction, first: loop.first} %}
                 </tr>
             {% endfor %}
         {% else %}
-            <tr
-                class="data-row border-b border-white/[.07] hover:bg-white/[.025] transition-colors"
-                id="transaction-list-item-{{ transaction.id }}"
-            >
-                {% include 'transaction/_row.html.twig' with { 'transaction': transaction } %}
+            <tr id="transaction-list-item-{{ transaction.id }}">
+                {% include 'transaction/_row.html.twig' with {transaction: transaction} %}
             </tr>
         {% endif %}
+    {% else %}
+        <tr>
+            <td colspan="5" class="!h-auto !border-r-0 py-16 text-center text-mm-muted">
+                {{ query ?? false ? 'No transactions match “' ~ query ~ '”.' : 'No transactions in this month.' }}
+            </td>
+        </tr>
     {% endfor %}
     </tbody>
 </table>
-{{ include('transaction/_categoryDropdown.html.twig', { 'controller': 'ta-dropdown-manager' }) }}
+{{ include('transaction/_categoryDropdown.html.twig', {controller: 'ta-dropdown-manager'}) }}

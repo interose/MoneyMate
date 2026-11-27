@@ -1,0 +1,28 @@
+{#
+    Button, or a link styled as one when href is set.
+    variant: primary (the one main action of an area) | secondary | ghost | danger
+    size:    md (30 px, default) | sm (26 px, in grids and toolbars)
+    Other attributes (data-action, data-turbo-frame, disabled, form …) are passed through.
+    Usage: <twig:Ui:Button href="{{ path('app_settings_rule_new') }}">New rule</twig:Ui:Button>
+#}
+{% props variant = 'primary', size = 'md', href = null, type = 'button' %}
+
+{% set base = 'inline-flex items-center justify-center gap-1.5 rounded-md font-ui whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mm-accent/40 disabled:opacity-50 disabled:cursor-not-allowed' %}
+{% set sizes = {
+    md: 'h-[30px] px-3.5 text-[13px]',
+    sm: 'h-[26px] px-2.5 text-[12px]',
+} %}
+{% set variants = {
+    primary: 'bg-mm-accent text-mm-on-accent font-semibold hover:bg-mm-accent/90',
+    secondary: 'border border-mm-border bg-mm-surface text-mm-text font-medium hover:border-mm-border-strong',
+    ghost: 'text-mm-muted font-medium hover:text-mm-text hover:bg-mm-surface-2',
+    danger: 'border border-mm-danger/40 text-mm-danger font-medium hover:bg-mm-danger/10',
+} %}
+{% set classes = base ~ ' ' ~ sizes[size] ~ ' ' ~ variants[variant] %}
+{% set label %}{% block content %}{% endblock %}{% endset %}
+
+{% if href %}
+    <a href="{{ href }}" {{ attributes.defaults({class: classes}) }}>{{ label }}</a>
+{% else %}
+    <button type="{{ type }}" {{ attributes.defaults({class: classes}) }}>{{ label }}</button>
+{% endif %}

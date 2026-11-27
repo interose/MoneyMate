@@ -1,0 +1,7 @@
+{#
+    Money amount from integer cents in JetBrains Mono. Income is green, spending stays in text colour.
+    Usage: <twig:Ui:Amount cents="{{ transaction.amount }}" />   <twig:Ui:Amount cents="{{ balance }}" signed="{{ false }}" />
+#}
+{% props cents, signed = true %}
+
+<span {{ attributes.defaults({class: 'font-num ' ~ (cents > 0 and signed ? 'text-mm-income' : 'text-mm-text')}) }}>{{ cents|money(signed) }}</span>

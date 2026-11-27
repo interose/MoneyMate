@@ -1,0 +1,15 @@
+{#
+    KPI tile (Overview). value is printed as is: format amounts with |money first.
+    tone colours the value only: default | income | warn | danger
+    Usage: <twig:Ui:StatCard label="Income" value="{{ income|money(true) }}" hint="±0 % vs. October" tone="income" />
+#}
+{% props label, value, hint = null, tone = 'default' %}
+
+{% set tones = {default: 'text-mm-text', income: 'text-mm-income', warn: 'text-mm-warn', danger: 'text-mm-danger'} %}
+
+<div {{ attributes.defaults({class: 'bg-mm-surface border border-mm-border rounded-lg px-4 py-3.5 flex flex-col gap-1.5'}) }}>
+    <span class="text-[11px] uppercase tracking-[.06em] text-mm-muted">{{ label }}</span>
+    <span class="font-num text-[22px] font-medium {{ tones[tone] }}">{{ value }}</span>
+    {% if hint %}<span class="text-[12px] text-mm-muted">{{ hint }}</span>{% endif %}
+    {% block content %}{% endblock %}
+</div>

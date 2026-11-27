@@ -1,0 +1,37 @@
+{#
+    Content layout for the global modal (<turbo-frame id="mdl">): title bar with close button, body, footer with the actions.
+    Wrap it in the form so the submit button sits in the footer. Two-column dialogs (rule modal) pass their own grid as content.
+    {{ form_start(form) }}
+    <twig:Ui:ModalPanel title="New rule" subtitle="Define when a category is assigned automatically">
+        …
+        <twig:block name="footer">
+            <twig:Ui:Button variant="secondary" data-action="mdl#close">Cancel</twig:Ui:Button>
+            <twig:Ui:Button type="submit">Save rule</twig:Ui:Button>
+        </twig:block>
+    </twig:Ui:ModalPanel>
+    {{ form_end(form) }}
+#}
+{% props title, subtitle = null, hint = '⌘↵ save · esc close' %}
+
+{% set footer %}{% block footer %}{% endblock %}{% endset %}
+
+<div {{ attributes.defaults({class: 'flex flex-col bg-mm-surface text-mm-text font-ui'}) }}>
+    <header class="flex items-center gap-3 px-6 py-4 border-b border-mm-border">
+        <div class="flex-1 min-w-0">
+            <h2 class="text-[17px] font-semibold">{{ title }}</h2>
+            {% if subtitle %}<p class="text-[12px] text-mm-muted">{{ subtitle }}</p>{% endif %}
+        </div>
+        <button type="button" data-action="mdl#close" aria-label="Close" class="w-[30px] h-[30px] flex items-center justify-center rounded-md border border-mm-border bg-mm-surface-2 text-mm-muted hover:text-mm-text">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+    </header>
+    <div class="px-6 py-5">
+        {% block content %}{% endblock %}
+    </div>
+    {% if footer|trim is not empty %}
+        <footer class="flex items-center gap-2.5 px-6 py-3.5 border-t border-mm-border">
+            {% if hint %}<span class="font-num text-[11.5px] text-mm-muted">{{ hint }}</span>{% endif %}
+            <div class="ml-auto flex gap-2.5">{{ footer }}</div>
+        </footer>
+    {% endif %}
+</div>

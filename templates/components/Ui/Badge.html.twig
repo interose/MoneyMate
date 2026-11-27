@@ -1,0 +1,17 @@
+{#
+    Small status label. Always set the colour via tone, never with own colour classes.
+    tone: neutral | success | warning | danger | info | regex
+    Usage: <twig:Ui:Badge tone="success">active</twig:Ui:Badge>
+#}
+{% props tone = 'neutral', mono = false %}
+
+{% set tones = {
+    neutral: 'bg-mm-surface-2 text-mm-muted',
+    success: 'bg-mm-income/15 text-mm-income',
+    warning: 'bg-mm-warn/15 text-mm-warn',
+    danger: 'bg-mm-danger/15 text-mm-danger',
+    info: 'bg-mm-accent/15 text-mm-accent',
+    regex: 'bg-mm-regex/15 text-mm-regex',
+} %}
+
+<span {{ attributes.defaults({class: 'inline-flex items-center gap-1.5 h-5 px-1.5 rounded text-[11.5px] font-medium ' ~ (mono ? 'font-num ' : '') ~ tones[tone]}) }}>{% block content %}{% endblock %}</span>

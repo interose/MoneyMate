@@ -57,7 +57,7 @@ thead { position: sticky; top: 0; z-index: 20; }
 .data-row:hover .row-actions { opacity: 1; }
 
 thead { position: sticky; top: 0; z-index: 20; }
-thead tr { background: rgb(15,22,41); }
+thead tr { background: rgb(var(--mm-bg)); }
 th.sortable { cursor: pointer; user-select: none; }
 th.sortable:hover { color: rgba(255,255,255,.7); }
 th.sort-asc .sort-arrow::after { content: ' ↑'; opacity: 1; }
@@ -140,3 +140,138 @@ col.c-amount   { width: 130px; }
 .data-row .row-actions { opacity: 0; transition: opacity .12s; }
 .data-row:hover .row-actions { opacity: 1; }
 
+
+/* ==========================================================================
+   Graphite design system (redesign) — reference: /styleguide (dev only)
+   Tokens are RGB channels so Tailwind's mm-* colours support opacity (bg-mm-accent/15).
+   Dark is the default; put data-theme="light" on any wrapper to switch.
+   ========================================================================== */
+:root,
+[data-theme="dark"] {
+    --mm-bg: 14 15 18;
+    --mm-side: 17 18 22;
+    --mm-surface: 22 24 29;
+    --mm-surface-2: 29 32 39;
+    --mm-alt: 20 22 26;
+    --mm-border: 42 46 54;
+    --mm-border-strong: 58 63 73;
+    --mm-grid: 32 35 42;
+    --mm-text: 230 232 236;
+    --mm-muted: 139 145 156;
+    --mm-accent: 76 141 255;
+    --mm-on-accent: 8 17 31;
+    --mm-income: 63 207 142;
+    --mm-warn: 242 179 75;
+    --mm-danger: 240 138 166;
+    --mm-regex: 177 140 255;
+    --mm-scrim: 5 6 8;
+}
+[data-theme="light"] {
+    --mm-bg: 244 245 247;
+    --mm-side: 236 238 241;
+    --mm-surface: 255 255 255;
+    --mm-surface-2: 240 242 245;
+    --mm-alt: 250 251 252;
+    --mm-border: 217 221 227;
+    --mm-border-strong: 185 191 201;
+    --mm-grid: 231 233 237;
+    --mm-text: 21 24 29;
+    --mm-muted: 95 102 115;
+    --mm-accent: 37 99 235;
+    --mm-on-accent: 255 255 255;
+    --mm-income: 18 134 90;
+    --mm-warn: 161 92 0;
+    --mm-danger: 163 51 85;
+    --mm-regex: 107 63 196;
+    --mm-scrim: 20 24 32;
+}
+
+/* Logo: one image per theme */
+.logo-light { display: none; }
+[data-theme="light"] .logo-dark { display: none; }
+[data-theme="light"] .logo-light { display: block; }
+
+@layer components {
+    /* Dense ExtJS-style grid: 26 px rows, ruled columns, mono dates and amounts */
+    .mm-grid-wrap { @apply overflow-auto bg-mm-surface; }
+    .mm-grid { @apply w-full border-collapse font-ui text-[12.5px] text-mm-text; }
+    .mm-grid thead tr { background: transparent; }
+    .mm-grid th {
+        @apply h-[26px] px-2 text-left text-[11px] font-semibold text-mm-muted whitespace-nowrap
+               bg-mm-surface-2 border-b border-r border-mm-border;
+        position: sticky; top: 0;
+    }
+    .mm-grid td { @apply h-[26px] px-2 border-b border-r border-mm-grid whitespace-nowrap; }
+    .mm-grid th:last-child, .mm-grid td:last-child { @apply border-r-0; }
+    .mm-grid tbody tr:nth-child(even) td { @apply bg-mm-alt; }
+    .mm-grid tbody tr:hover td { @apply bg-mm-surface-2; }
+    .mm-grid tbody tr[aria-selected="true"] td { background: rgb(var(--mm-accent) / .15); }
+    .mm-grid .num { @apply text-right font-num text-[12px] font-medium; }
+    .mm-grid th.num { @apply font-ui text-[11px] font-semibold; }
+    .mm-grid .date { @apply font-num text-[11.5px] text-mm-muted; }
+    .mm-grid .muted { @apply text-mm-muted; }
+    .mm-grid .truncate-cell { @apply max-w-0 overflow-hidden text-ellipsis; }
+
+    /* Regular table for everything except transactions: 46 px rows, padding, horizontal rules only */
+    .mm-table-wrap { @apply overflow-auto rounded-lg border border-mm-border bg-mm-surface; }
+    .mm-table { @apply w-full border-collapse font-ui text-[13px] text-mm-text; }
+    .mm-table thead tr { background: transparent; }
+    .mm-table th {
+        @apply h-[38px] px-3.5 text-left text-[11px] font-semibold uppercase tracking-[.06em] text-mm-muted whitespace-nowrap
+               bg-mm-surface border-b border-mm-border;
+        position: sticky; top: 0;
+    }
+    .mm-table td { @apply h-[46px] px-3.5 border-b border-mm-grid; }
+    .mm-table tbody tr:last-child td { @apply border-b-0; }
+    .mm-table tbody tr:hover td { @apply bg-mm-surface-2; }
+    .mm-table tbody tr[aria-disabled="true"] td { @apply opacity-60; }
+    .mm-table .num { @apply text-right font-num text-[12.5px]; }
+    .mm-table th.num { @apply font-ui text-[11px]; }
+    .mm-table .muted { @apply text-mm-muted; }
+    .mm-table .actions { @apply w-12 text-right; }
+    .mm-table-wrap.mm-table-compact .mm-table td { @apply h-[38px]; }
+
+    /* Filter pills */
+    .mm-segmented { @apply inline-flex gap-1; }
+    .mm-segmented > button, .mm-segmented > a {
+        @apply h-[26px] px-2.5 inline-flex items-center gap-1.5 rounded-[5px] text-[13px] text-mm-muted hover:text-mm-text;
+    }
+    .mm-segmented > [aria-pressed="true"], .mm-segmented > [aria-current="true"] { @apply bg-mm-surface-2 text-mm-text font-medium; }
+
+    /* Form fields */
+    .mm-label { @apply block mb-1.5 font-num text-[10.5px] uppercase tracking-[.08em] text-mm-muted; }
+    .mm-input {
+        @apply w-full h-8 px-2.5 rounded-md border border-mm-border bg-mm-surface text-[13px] text-mm-text
+               placeholder:text-mm-muted outline-none focus:border-mm-accent;
+    }
+    .mm-input:focus { box-shadow: 0 0 0 3px rgb(var(--mm-accent) / .15); }
+    .mm-input[aria-invalid="true"] { @apply border-mm-danger; }
+    .mm-input[aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgb(var(--mm-danger) / .15); }
+    .mm-help { @apply mt-1 text-[11.5px] text-mm-muted; }
+    .mm-error { @apply mt-1 text-[11.5px] text-mm-danger; }
+    .mm-kbd { @apply font-num text-[10.5px] px-1 py-px rounded border border-mm-border text-mm-muted; }
+
+    /* Searchable category dropdown (grid cell editor, rule modal) */
+    .mm-dropdown { @apply w-[260px] overflow-hidden rounded-md border border-mm-border-strong bg-mm-surface shadow-[0_16px_40px_rgba(0,0,0,.35)]; }
+    .mm-dropdown-search { @apply flex items-center gap-1.5 h-8 px-2.5 border-b border-mm-border text-mm-muted; }
+    .mm-dropdown-group { @apply px-2.5 pt-1.5 pb-0.5 text-[10.5px] font-semibold uppercase tracking-[.06em] text-mm-muted; }
+    .mm-dropdown-option { @apply flex items-center gap-2 h-[26px] px-2.5 text-[12.5px] text-mm-text cursor-pointer hover:bg-mm-surface-2; }
+    .mm-dropdown-option[aria-selected="true"] { background: rgb(var(--mm-accent) / .15); }
+    .mm-dropdown-option mark { @apply bg-transparent text-inherit font-semibold; }
+
+    /* Category cell in the transaction grid: opens the category dropdown */
+    .mm-cat-cell {
+        @apply flex items-center gap-1.5 w-full h-5 px-1.5 rounded text-left cursor-pointer border border-transparent hover:bg-mm-surface-2;
+    }
+    .mm-cat-cell[aria-expanded="true"] { @apply border-mm-accent bg-mm-bg; box-shadow: 0 0 0 2px rgb(var(--mm-accent) / .15); }
+    .mm-cat-cell:focus-visible { @apply outline-none border-mm-accent; }
+
+    /* On/off switch */
+    .mm-switch { @apply relative inline-block w-[26px] h-[14px] shrink-0; }
+    .mm-switch input { @apply sr-only; }
+    .mm-switch span { @apply absolute inset-0 rounded-full bg-mm-border-strong transition-colors cursor-pointer; }
+    .mm-switch span::before { content: ''; @apply absolute top-[2px] left-[2px] w-[10px] h-[10px] rounded-full bg-white transition-transform; }
+    .mm-switch input:checked + span { @apply bg-mm-accent; }
+    .mm-switch input:checked + span::before { @apply translate-x-3; }
+    .mm-switch input:focus-visible + span { box-shadow: 0 0 0 2px rgb(var(--mm-accent) / .4); }
+}

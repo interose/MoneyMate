@@ -49,14 +49,8 @@
                     <td class="p-3 text-xs font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">{{ account.name }}</td>
                     <td class="p-3 text-xs font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">{{ account.bic }} / {{ account.bankCode }}</td>
                     <td class="p-3 text-xs font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">{{ account.url }}</td>
+                    <td class="p-3 text-xs font-normal text-gray-500 whitespace-nowrap dark:text-gray-400 text-center"></td>
                     <td class="p-3 text-xs font-normal text-gray-500 whitespace-nowrap dark:text-gray-400 text-center">
-                        {% if account.logo %}
-                            <img src="{{ asset('uploads/logos/'~account.logo) }}" class="max-h-8 max-w-16 inline-block" />
-                        {% endif %}
-                    </td>
-                    <td class="p-3 text-xs font-normal text-gray-500 whitespace-nowrap dark:text-gray-400 text-center">
-                        <div class="inline-block size-6 border" style="background-color: {{ account.foregroundColor }}"></div>
-                        <div class="inline-block size-6 border" style="background-color: {{ account.backgroundColor }}"></div>
                     </td>
                     <td class="p-3 pe-6 space-x-2 text-gray-500 whitespace-nowrap text-right">
                         <a href="{{ path('app_settings_account_edit_credentials', {'id': account.id}) }}" title="Edit credentials" data-turbo-frame="mdl"><i class="fa-solid fa-key"></i></a>

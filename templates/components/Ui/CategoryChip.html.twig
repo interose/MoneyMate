@@ -1,0 +1,16 @@
+{#
+    Category as shown in grids and dropdowns: colour dot, name, group in muted text.
+    color is the group's hex colour (12-bit rainbow). Without a name it renders "Uncategorized" in warn colour.
+    Usage: <twig:Ui:CategoryChip name="{{ category.name }}" group="{{ category.categoryGroup.name }}" color="{{ category.categoryGroup.color }}" />
+#}
+{% props name = null, group = null, color = null %}
+
+<span {{ attributes.defaults({class: 'inline-flex items-center gap-1.5 min-w-0 whitespace-nowrap'}) }}>
+    {% if name %}
+        <span class="w-[7px] h-[7px] rounded-[2px] shrink-0" style="background: {{ color|default('#8B919C') }}"></span>
+        <span class="text-[12px] text-mm-text">{{ name }}</span>
+        {% if group %}<span class="text-[11px] text-mm-muted">{{ group }}</span>{% endif %}
+    {% else %}
+        <span class="text-[12px] text-mm-warn">Uncategorized</span>
+    {% endif %}
+</span>

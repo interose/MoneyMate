@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spend · Einstellungen</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['"DM Sans"', 'sans-serif'],
+          mono: ['"IBM Plex Mono"', 'monospace'],
+        },
+        colors: {
+          bg:          'var(--bg)',
+          surface:     'var(--surface)',
+          raised:      'var(--raised)',
+          border:      'var(--border)',
+          'border-hi': 'var(--border-hi)',
+          tx:          'var(--tx)',
+          muted:       'var(--muted)',
+          accent:      '#5b8af5',
+          green:       '#3ecf8e',
+          amber:       '#f5a623',
+          red:         '#f55b5b',
+        },
+      },
+    },
+  }
+</script>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* ── Theme tokens ── */
+  [data-theme="dark"] {
+    --bg:        #0d0f14;
+    --surface:   #13161d;
+    --raised:    #1a1e28;
+    --border:    #242836;
+    --border-hi: #3a4060;
+    --tx:        #e4e8f2;
+    --muted:     #6b7494;
+    --shadow:    rgba(0,0,0,.5);
+    --progress:  #1a1e28;
+  }
+  [data-theme="light"] {
+    --bg:        #f4f5f7;
+    --surface:   #ffffff;
+    --raised:    #f0f1f4;
+    --border:    #e2e4eb;
+    --border-hi: #c5c9d8;
+    --tx:        #1a1d27;
+    --muted:     #7b82a0;
+    --shadow:    rgba(0,0,0,.1);
+    --progress:  #e2e4eb;
+  }
+
+  body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--tx); transition: background .25s, color .25s; }
+
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 99px; }
+
+  /* ── Field base ── */
+  .field-input {
+    width: 100%;
+    background: var(--raised);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    color: var(--tx);
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .field-input::placeholder { color: var(--muted); }
+  .field-input:focus {
+    border-color: #5b8af5;
+    box-shadow: 0 0 0 3px rgba(91,138,245,.15);
+  }
+  /* valid */
+  .field-input.is-valid {
+    border-color: #3ecf8e;
+    box-shadow: 0 0 0 3px rgba(62,207,142,.12);
+  }
+  /* invalid */
+  .field-input.is-invalid {
+    border-color: #f55b5b;
+    box-shadow: 0 0 0 3px rgba(245,91,91,.12);
+  }
+
+  /* ── Toggle pill ── */
+  .toggle-pill {
+    position: relative; width: 38px; height: 22px;
+    background: var(--raised); border: 1px solid var(--border);
+    border-radius: 99px; transition: all .25s; flex-shrink: 0; cursor: pointer;
+  }
+  .toggle-pill.on { background: #5b8af5; border-color: #5b8af5; }
+  .toggle-pill::after {
+    content: ''; position: absolute; top: 3px; left: 3px;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--muted); transition: all .25s;
+  }
+  .toggle-pill.on::after { left: 19px; background: #fff; }
+
+  .nav-active { background: rgba(91,138,245,.12); border-left-color: #5b8af5; color: var(--tx); }
+  .nav-idle   { border-left-color: transparent; color: var(--muted); }
+  .nav-idle:hover { background: var(--raised); color: var(--tx); }
+</style>
+</head>
+<body class="flex min-h-screen text-sm">
+
+<!-- ── Sidebar ── -->
+<nav class="w-[220px] min-h-screen flex flex-col py-6 shrink-0 border-r transition-colors duration-300"
+     style="background:var(--surface);border-color:var(--border)">
+  <div class="px-5 pb-6 font-mono text-[17px] font-semibold tracking-tight mb-3"
+       style="border-bottom:1px solid var(--border)">
+    spend<span class="text-accent">·</span>ly
+  </div>
+  <span class="px-5 pt-4 pb-1.5 font-mono text-[10px] tracking-[1.2px] text-muted uppercase">Overview</span>
+  <div class="nav-idle flex items-center gap-2.5 px-5 py-2.5 text-[13px] cursor-pointer border-l-2 transition-all"><span class="w-[18px] text-center">◈</span> Dashboard</div>
+  <div class="nav-idle flex items-center gap-2.5 px-5 py-2.5 text-[13px] cursor-pointer border-l-2 transition-all"><span class="w-[18px] text-center">↗</span> Spendings</div>
+  <div class="nav-idle flex items-center gap-2.5 px-5 py-2.5 text-[13px] cursor-pointer border-l-2 transition-all"><span class="w-[18px] text-center">◷</span> Timeline</div>
+  <span class="px-5 pt-4 pb-1.5 font-mono text-[10px] tracking-[1.2px] text-muted uppercase">Manage</span>
+  <div class="nav-idle flex items-center gap-2.5 px-5 py-2.5 text-[13px] cursor-pointer border-l-2 transition-all"><span class="w-[18px] text-center">⌖</span> Auto-Rules</div>
+  <div class="nav-idle flex items-center gap-2.5 px-5 py-2.5 text-[13px] cursor-pointer border-l-2 transition-all"><span class="w-[18px] text-center">◑</span> Categories</div>
+  <div class="nav-idle flex items-center gap-2.5 px-5 py-2.5 text-[13px] cursor-pointer border-l-2 transition-all"><span class="w-[18px] text-center">⤓</span> Import</div>
+  <span class="px-5 pt-4 pb-1.5 font-mono text-[10px] tracking-[1.2px] text-muted uppercase">Settings</span>
+  <div class="nav-active flex items-center gap-2.5 px-5 py-2.5 text-[13px] border-l-2 transition-all"><span class="w-[18px] text-center">◻</span> Preferences</div>
+
+  <div class="flex-1"></div>
+  <div style="border-top:1px solid var(--border)">
+    <div class="flex items-center gap-3 px-5 py-3 cursor-pointer text-[12px] text-muted" onclick="toggleTheme()">
+      <div class="toggle-pill" id="theme-pill"></div>
+      <span id="theme-label">Light mode</span>
+    </div>
+  </div>
+</nav>
+
+<!-- ── Main ── -->
+<div class="flex-1 flex flex-col overflow-hidden">
+
+  <!-- Page header -->
+  <div class="flex items-center justify-between px-8 pt-7 pb-5 shrink-0"
+       style="border-bottom:1px solid var(--border)">
+    <div>
+      <div class="text-[20px] font-semibold tracking-tight">Einstellungen</div>
+      <div class="text-[12px] mt-0.5 text-muted">Bankzugang und Synchronisation konfigurieren</div>
+    </div>
+  </div>
+
+  <!-- Content -->
+  <div class="flex-1 overflow-y-auto px-8 py-8">
+    <div class="max-w-2xl">
+
+      <!-- Card -->
+      <div class="rounded-xl p-7 transition-colors" style="background:var(--surface);border:1px solid var(--border)">
+
+        <!-- ── Header from snippet, colors corrected ── -->
+        <div class="pb-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+             style="border-bottom:1px solid var(--border)">
+          <div>
+            <h3 class="text-[17px] font-bold" style="color:var(--tx)">Bankverbindung einrichten</h3>
+            <p class="text-[12px] text-muted leading-relaxed mt-1">
+              Geben Sie hier Ihre Schnittstellendaten ein, um den elektronischen Abruf von Kontobewegungen zu aktivieren.
+            </p>
+          </div>
+          <span class="bg-accent/10 text-accent font-bold px-3 py-1 rounded-full text-[11px] font-mono shrink-0 self-start md:self-auto">
+            Schritt 1 von 3
+          </span>
+        </div>
+
+        <!-- Progress bar -->
+        <div class="w-full h-1.5 rounded-full overflow-hidden mt-5 mb-7" style="background:var(--progress)">
+          <div class="bg-accent h-full rounded-full transition-all duration-300 ease-out" style="width:33%"></div>
+        </div>
+
+        <!-- ── Form ── -->
+        <form onsubmit="handleSubmit(event)" novalidate>
+          <div class="flex flex-col gap-5">
+
+            <!-- Row: Bankname + FinTS URL -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+              <!-- Bankname — exemplary validation -->
+              <div class="flex flex-col gap-1.5" id="field-bankname">
+                <label class="font-mono text-[10px] uppercase tracking-[.8px] text-muted font-medium">
+                  Bankname <span class="text-accent">*</span>
+                </label>
+                <div class="relative">
+                  <input
+                    type="text"
+                    id="bankname"
+                    class="field-input pr-9"
+                    placeholder="z. B. Deutsche Bank"
+                    oninput="validateBankname()"
+                    onblur="validateBankname(true)">
+                  <!-- state icon -->
+                  <span id="bankname-icon"
+                    class="absolute right-3 top-1/2 -translate-y-1/2 text-[13px] pointer-events-none hidden"></span>
+                </div>
+                <!-- hint / error message -->
+                <div id="bankname-msg" class="hidden items-center gap-1.5 text-[11px] leading-snug">
+                  <span id="bankname-msg-icon" class="text-[11px] shrink-0"></span>
+                  <span id="bankname-msg-text"></span>
+                </div>
+              </div>
+
+              <!-- FinTS URL -->
+              <div class="flex flex-col gap-1.5">
+                <label class="font-mono text-[10px] uppercase tracking-[.8px] text-muted font-medium">
+                  FinTS URL <span class="text-accent">*</span>
+                </label>
+                <input
+                  type="url"
+                  id="fints-url"
+                  class="field-input"
+                  placeholder="https://fints.example-bank.de/fints">
+                <div class="text-[11px] text-muted">Technische Schnittstellenadresse Ihrer Bank</div>
+              </div>
+
+            </div>
+
+            <!-- Row: BLZ + BIC -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+              <!-- BLZ -->
+              <div class="flex flex-col gap-1.5">
+                <label class="font-mono text-[10px] uppercase tracking-[.8px] text-muted font-medium">
+                  BLZ <span class="text-accent">*</span>
+                </label>
+                <input
+                  type="text"
+                  id="blz"
+                  class="field-input font-mono"
+                  placeholder="70050000"
+                  maxlength="8"
+                  oninput="this.value=this.value.replace(/\D/g,'')">
+                <div class="text-[11px] text-muted">8-stellige Bankleitzahl</div>
+              </div>
+
+              <!-- BIC -->
+              <div class="flex flex-col gap-1.5">
+                <label class="font-mono text-[10px] uppercase tracking-[.8px] text-muted font-medium">
+                  BIC
+                </label>
+                <input
+                  type="text"
+                  id="bic"
+                  class="field-input font-mono"
+                  placeholder="DEUTDEDB"
+                  maxlength="11"
+                  oninput="this.value=this.value.toUpperCase()">
+                <div class="text-[11px] text-muted">8- oder 11-stelliger SWIFT/BIC-Code</div>
+              </div>
+
+            </div>
+
+            <!-- Divider -->
+            <div class="flex items-center gap-3 my-1">
+              <div class="flex-1 h-px" style="background:var(--border)"></div>
+              <span class="font-mono text-[10px] uppercase tracking-[1px] text-muted">Zugangsdaten</span>
+              <div class="flex-1 h-px" style="background:var(--border)"></div>
+            </div>
+
+            <!-- Encryption notice banner -->
+            <div class="flex items-start gap-3 px-4 py-3 rounded-lg"
+                 style="background:rgba(91,138,245,.08);border:1px solid rgba(91,138,245,.2)">
+              <span class="text-accent text-base shrink-0 mt-0.5">🔒</span>
+              <div>
+                <div class="text-[12px] font-medium text-accent mb-0.5">Ende-zu-Ende verschlüsselt</div>
+                <div class="text-[11px] text-muted leading-relaxed">
+                  Benutzername und Passwort werden ausschließlich verschlüsselt in der lokalen Datenbank abgelegt.
+                  Der Klartext verlässt dieses Gerät niemals.
+                </div>
+              </div>
+            </div>
+
+            <!-- Row: Username + Password -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+              <!-- Username -->
+              <div class="flex flex-col gap-1.5">
+                <label class="font-mono text-[10px] uppercase tracking-[.8px] text-muted font-medium">
+                  Benutzername <span class="text-accent">*</span>
+                </label>
+                <div class="relative">
+                  <input
+                    type="text"
+                    id="username"
+                    class="field-input pl-9"
+                    placeholder="Online-Banking-Kennung"
+                    autocomplete="username">
+                  <span class="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-[13px] pointer-events-none">👤</span>
+                </div>
+                <div class="flex items-center gap-1.5 text-[11px] text-muted">
+                  <span class="text-accent text-[10px]">🔒</span>
+                  Inhalt wird verschlüsselt gespeichert
+                </div>
+              </div>
+
+              <!-- Password -->
+              <div class="flex flex-col gap-1.5">
+                <label class="font-mono text-[10px] uppercase tracking-[.8px] text-muted font-medium">
+                  PIN / Passwort <span class="text-accent">*</span>
+                </label>
+                <div class="relative">
+                  <input
+                    type="password"
+                    id="password"
+                    class="field-input pl-9 pr-9"
+                    placeholder="••••••••"
+                    autocomplete="current-password">
+                  <span class="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-[13px] pointer-events-none">🔑</span>
+                  <!-- Show/hide toggle -->
+                  <button type="button" onclick="togglePassword()"
+                    class="absolute right-3 top-1/2 -translate-y-1/2 text-muted text-[12px] cursor-pointer
+                           hover:text-[var(--tx)] transition-colors border-none bg-transparent p-0"
+                    id="pw-toggle" title="Passwort anzeigen">
+                    👁
+                  </button>
+                </div>
+                <div class="flex items-center gap-1.5 text-[11px] text-muted">
+                  <span class="text-accent text-[10px]">🔒</span>
+                  Inhalt wird verschlüsselt gespeichert
+                </div>
+              </div>
+
+            </div>
+
+          </div><!-- /fields -->
+
+          <!-- Footer actions -->
+          <div class="flex items-center justify-between mt-8 pt-6" style="border-top:1px solid var(--border)">
+            <button type="button"
+              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-[13px] font-medium
+                     cursor-pointer transition-all hover:-translate-y-px text-muted"
+              style="background:transparent;border:1px solid var(--border)"
+              onmouseenter="this.style.borderColor='var(--border-hi)';this.style.color='var(--tx)'"
+              onmouseleave="this.style.borderColor='var(--border)';this.style.color='var(--muted)'">
+              ← Zurück
+            </button>
+            <div class="flex gap-2.5">
+              <button type="button" onclick="testConnection()"
+                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-[13px] font-medium
+                       cursor-pointer transition-all hover:-translate-y-px text-muted"
+                style="background:var(--raised);border:1px solid var(--border);color:var(--tx)"
+                id="btn-test">
+                <span id="test-icon">⚡</span> Verbindung testen
+              </button>
+              <button type="submit"
+                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-accent text-white
+                       text-[13px] font-medium cursor-pointer border-none transition-all
+                       hover:-translate-y-px hover:bg-[#7aa0f7] hover:shadow-[0_4px_14px_rgba(91,138,245,.3)]">
+                Speichern &amp; weiter →
+              </button>
+            </div>
+          </div>
+
+        </form>
+      </div><!-- /card -->
+
+      <!-- Connection test result (hidden by default) -->
+      <div id="test-result" class="hidden mt-4 px-4 py-3 rounded-lg text-[12px] flex items-center gap-2.5"></div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── Theme ───────────────────────────────────────
+let isDark = true;
+function toggleTheme() {
+  isDark = !isDark;
+  document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+  document.getElementById('theme-pill').classList.toggle('on', !isDark);
+  document.getElementById('theme-label').textContent = isDark ? 'Light mode' : 'Dark mode';
+}
+
+// ─── Bankname validation (exemplary) ─────────────
+function validateBankname(onBlur = false) {
+  const input   = document.getElementById('bankname');
+  const icon    = document.getElementById('bankname-icon');
+  const msg     = document.getElementById('bankname-msg');
+  const msgIcon = document.getElementById('bankname-msg-icon');
+  const msgText = document.getElementById('bankname-msg-text');
+  const val     = input.value.trim();
+
+  // Clear state while typing (only validate on blur or if already invalid)
+  if (!onBlur && !input.classList.contains('is-invalid')) {
+    // Show neutral hint while typing
+    if (val.length > 0 && val.length < 3) {
+      setFieldState(input, icon, msg, msgIcon, msgText, 'hint',
+        'ℹ', 'Mindestens 3 Zeichen erforderlich');
+    } else {
+      clearFieldState(input, icon, msg);
+    }
+    return;
+  }
+
+  if (val.length === 0) {
+    setFieldState(input, icon, msg, msgIcon, msgText, 'error',
+      '✕', 'Pflichtfeld — bitte Banknamen eingeben');
+  } else if (val.length < 3) {
+    setFieldState(input, icon, msg, msgIcon, msgText, 'error',
+      '✕', 'Mindestens 3 Zeichen erforderlich');
+  } else {
+    setFieldState(input, icon, msg, msgIcon, msgText, 'valid',
+      '✓', 'Sieht gut aus');
+  }
+}
+
+function setFieldState(input, icon, msg, msgIcon, msgText, state, iconChar, text) {
+  // Reset
+  input.classList.remove('is-valid', 'is-invalid');
+  icon.classList.remove('hidden', 'text-green', 'text-red', 'text-muted');
+  msg.classList.remove('hidden', 'text-green', 'text-red', 'text-muted');
+
+  if (state === 'valid') {
+    input.classList.add('is-valid');
+    icon.textContent = iconChar;
+    icon.classList.add('text-green');
+    msg.classList.add('flex', 'text-green');
+    msgIcon.textContent = iconChar;
+    msgText.textContent = text;
+  } else if (state === 'error') {
+    input.classList.add('is-invalid');
+    icon.textContent = iconChar;
+    icon.classList.add('text-red');
+    msg.classList.add('flex', 'text-red');
+    msgIcon.textContent = iconChar;
+    msgText.textContent = text;
+  } else if (state === 'hint') {
+    icon.classList.add('hidden');
+    msg.classList.add('flex', 'text-muted');
+    msgIcon.textContent = iconChar;
+    msgText.textContent = text;
+  }
+}
+
+function clearFieldState(input, icon, msg) {
+  input.classList.remove('is-valid', 'is-invalid');
+  icon.classList.add('hidden');
+  msg.classList.add('hidden');
+  msg.classList.remove('flex', 'text-green', 'text-red', 'text-muted');
+}
+
+// ─── Password visibility toggle ──────────────────
+function togglePassword() {
+  const input  = document.getElementById('password');
+  const toggle = document.getElementById('pw-toggle');
+  if (input.type === 'password') {
+    input.type = 'text';
+    toggle.title = 'Passwort verbergen';
+    toggle.style.opacity = '1';
+    toggle.style.color = 'var(--tx)';
+  } else {
+    input.type = 'password';
+    toggle.title = 'Passwort anzeigen';
+    toggle.style.opacity = '';
+    toggle.style.color = '';
+  }
+}
+
+// ─── Connection test ─────────────────────────────
+function testConnection() {
+  const btn    = document.getElementById('btn-test');
+  const icon   = document.getElementById('test-icon');
+  const result = document.getElementById('test-result');
+
+  btn.disabled = true;
+  icon.textContent = '⟳';
+  icon.style.animation = 'spin .8s linear infinite';
+  result.classList.add('hidden');
+
+  // Simulate async test
+  setTimeout(() => {
+    btn.disabled = false;
+    icon.textContent = '⚡';
+    icon.style.animation = '';
+
+    const success = Math.random() > 0.4; // demo: 60% success
+    result.classList.remove('hidden', 'text-green', 'text-red');
+
+    if (success) {
+      result.style.background  = 'rgba(62,207,142,.08)';
+      result.style.border      = '1px solid rgba(62,207,142,.25)';
+      result.style.color       = '#3ecf8e';
+      result.innerHTML = `<span>✓</span> Verbindung erfolgreich — Bank antwortet auf FinTS-Anfragen.`;
+    } else {
+      result.style.background  = 'rgba(245,91,91,.08)';
+      result.style.border      = '1px solid rgba(245,91,91,.25)';
+      result.style.color       = '#f55b5b';
+      result.innerHTML = `<span>✕</span> Verbindung fehlgeschlagen — Bitte URL und BLZ prüfen.`;
+    }
+  }, 1600);
+}
+
+// ─── Form submit ─────────────────────────────────
+function handleSubmit(e) {
+  e.preventDefault();
+  // Trigger validation on all required fields (only bankname shown for demo)
+  validateBankname(true);
+  const bankname = document.getElementById('bankname').value.trim();
+  if (!bankname || bankname.length < 3) return;
+  // Would proceed to step 2 here
+  alert('✓ Einstellungen gespeichert — weiter zu Schritt 2');
+}
+
+// ─── Spin animation ──────────────────────────────
+const style = document.createElement('style');
+style.textContent = '@keyframes spin { to { transform: rotate(360deg); } }';
+document.head.appendChild(style);
+</script>
+</body>
+</html>

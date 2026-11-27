@@ -109,7 +109,12 @@ class TransactionController extends AbstractController
     public function saveSplit(Transaction $transaction, Request $request, EntityManagerInterface $entityManager, CategoryRepository $categoryRepository): Response
     {
         if (!$transaction->hasSplitTransactions()) {
-            $transaction->addSplitTransaction(new SplitTransaction());
+            // Start with one part that covers the whole amount, so the dialog opens ready to split
+            $transaction->addSplitTransaction(
+                (new SplitTransaction())
+                    ->setAmount($transaction->getAmount())
+                    ->setCategory($transaction->getCategory())
+            );
         }
 
         $form = $this->createForm(TransactionType::class, $transaction, [

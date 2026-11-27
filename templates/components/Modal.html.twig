@@ -9,12 +9,12 @@
         'data-controller': 'mdl',
         'data-action': 'turbo:before-cache@window->mdl#close turbo:click@window->mdl#prepareModal',
     }) }}
-    style="--modal-width: 600px;"
+    style="--modal-width: 720px;"
 >
     {% block trigger %}{% endblock %}
 
     <dialog
-        class="bg-card border border-white/[.15] rounded-2xl w-[var(--modal-width)] max-w-[95vw] overflow-hidden transition-transform duration-200 p-0 text-white"
+        class="bg-mm-surface border border-mm-border-strong rounded-xl w-[var(--modal-width)] max-w-[95vw] overflow-hidden transition-transform duration-200 p-0 text-mm-text font-ui shadow-[0_30px_80px_rgba(0,0,0,.5)] backdrop:bg-mm-scrim/60"
         data-mdl-target="dialog"
         data-action="close->mdl#close click->mdl#clickOutside"
     >

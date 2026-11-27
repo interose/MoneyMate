@@ -1,0 +1,19 @@
+{#
+    Inline hint bar. tone: info | success | warning | danger. Block "actions" sits on the right.
+    Usage: <twig:Ui:Notice tone="warning">3 uncategorized transactions match no rule</twig:Ui:Notice>
+#}
+{% props tone = 'info', title = null %}
+
+{% set tones = {
+    info: 'bg-mm-accent/10 text-mm-accent',
+    success: 'bg-mm-income/10 text-mm-income',
+    warning: 'bg-mm-warn/10 text-mm-warn',
+    danger: 'bg-mm-danger/10 text-mm-danger',
+} %}
+{% set actions %}{% block actions %}{% endblock %}{% endset %}
+
+<div role="{{ tone == 'danger' ? 'alert' : 'status' }}" {{ attributes.defaults({class: 'flex items-center gap-2.5 min-h-[34px] px-3 py-1.5 rounded-md text-[12.5px] ' ~ tones[tone]}) }}>
+    <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.5"/></svg>
+    <span class="flex-1">{% if title %}<strong class="font-semibold">{{ title }}</strong> {% endif %}{% block content %}{% endblock %}</span>
+    {% if actions|trim is not empty %}<span class="flex items-center gap-2">{{ actions }}</span>{% endif %}
+</div>

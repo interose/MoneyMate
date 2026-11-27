@@ -1,0 +1,16 @@
+{#
+    56 px top bar of a page: one H1, optional subtitle, block "actions" on the right (month picker, search, primary button).
+    Usage:
+    <twig:Ui:PageHeader title="Rules" subtitle="Run top to bottom after every fetch">
+        <twig:block name="actions"><twig:Ui:Button href="…">New rule</twig:Ui:Button></twig:block>
+    </twig:Ui:PageHeader>
+#}
+{% props title, subtitle = null %}
+
+{% set actions %}{% block actions %}{% endblock %}{% endset %}
+
+<header {{ attributes.defaults({class: 'h-14 shrink-0 flex items-center gap-2.5 px-5 border-b border-mm-border'}) }}>
+    <h1 class="mr-2 text-[17px] font-semibold tracking-[-.01em] text-mm-text">{{ title }}</h1>
+    {% if subtitle %}<span class="text-[12px] text-mm-muted">{{ subtitle }}</span>{% endif %}
+    {% if actions|trim is not empty %}<div class="ml-auto flex items-center gap-2.5">{{ actions }}</div>{% endif %}
+</header>

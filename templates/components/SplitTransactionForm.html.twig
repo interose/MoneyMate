@@ -1,114 +1,90 @@
-<div
-    {{ attributes.defaults(stimulus_controller('split-transaction-form', { 'transaction-amount': transaction.amount }  )) }}
->
+<div {{ attributes.defaults(stimulus_controller('split-transaction-form', {'transaction-amount': transaction.amount})) }}>
     {% form_theme form 'form/split_transaction_form_theme.html.twig' %}
 
     {{ form_start(form) }}
 
-    <!-- Table header -->
-    <div class="px-[22px] pt-4">
-        <table class="w-full text-sm text-left rtl:text-right">
-            <thead class="text-[10.5px] font-semibold tracking-[.07em] uppercase text-white/30">
-                <tr>
-                    <th scope="col" class="px-3 py-0 pl-0">Description</th>
-                    <th scope="col" class="px-3 py-0">Category</th>
-                    <th scope="col" class="px-3 py-0">Amount</th>
-                    <th scope="col" class="px-3 py-0 pr-0"></th>
-                </tr>
-            </thead>
-            <tbody>
+    <div class="px-6 pt-4 pb-3 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold uppercase tracking-[.06em] text-mm-muted">Split</span>
+            <span class="text-[12px] text-mm-muted">{{ form.splitTransactions|length }} {{ form.splitTransactions|length == 1 ? 'part' : 'parts' }}</span>
+        </div>
+
+        <div class="rounded-md border border-mm-border overflow-hidden">
+            <table class="w-full border-collapse text-[12.5px]">
+                <thead>
+                    <tr class="bg-mm-surface-2 text-[11px] font-semibold text-mm-muted">
+                        <th scope="col" class="h-[26px] px-2.5 text-left border-b border-r border-mm-border">Description</th>
+                        <th scope="col" class="h-[26px] px-2.5 text-left border-b border-r border-mm-border w-[230px]">Category</th>
+                        <th scope="col" class="h-[26px] px-2.5 text-right border-b border-r border-mm-border w-[130px]">Amount</th>
+                        <th scope="col" class="h-[26px] border-b border-mm-border w-9"><span class="sr-only">Remove</span></th>
+                    </tr>
+                </thead>
+                <tbody>
                 {% for splitTransaction in form.splitTransactions %}
-                <tr class="">
-                    <td class="px-3 py-1 pl-0">
-                        {{ form_row(splitTransaction.description, {
-                            label: false,
-                            attr: {
-                                class: 'bg-elevated border border-white/[.07] rounded-lg px-3 py-[7px] text-[13px] text-white font-sans outline-none focus:border-accent transition-colors w-full placeholder:text-white/25',
-                                placeholder: 'Description ...'
-                            }
-                        }) }}
-                    </td>
-                    <td class="px-3 py-1 w-60 relative">
-                        {{ form_row(splitTransaction.category, {
-                            label: false
-                        }) }}
-                        <button
-                            type="button"
-                            class="split-cat-btn w-full flex items-center justify-between gap-2 bg-elevated border border-white/[.07] rounded-lg px-3 py-[7px] text-[13px] text-white/40 hover:border-white/[.15] hover:text-white transition-colors cursor-pointer"
-                            data-action="click->split-transaction-form#toggle"
-                            data-row-index="{{ loop.index0 }}"
-                        >
-                            <span id="form-category-label">Uncategorized</span>
-                            <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-                        </button>
-                    </td>
-                    <td class="px-3 py-1 w-28">
-                        <div class="flex items-center bg-elevated border border-white/[.07] rounded-lg overflow-hidden focus-within:border-accent transition-colors">
-                            {{ form_widget(splitTransaction.amount, {
-                                money_pattern: '{{ widget }}',
-                                attr: {
-                                    class: 'flex-1 min-w-0 bg-transparent px-3 py-[7px] text-[13px] text-white font-mono outline-none w-full text-right'
-                                }
+                    <tr>
+                        <td class="h-[38px] px-1.5 border-b border-r border-mm-grid relative">
+                            {{ form_row(splitTransaction.description, {
+                                label: false,
+                                attr: {class: 'mm-input h-7', placeholder: 'Description'}
                             }) }}
-
-                            <span class="pr-3 text-[12px] text-white/30 flex-shrink-0">€</span>
-                        </div>
-                    </td>
-                    <td class="px-3 py-1 pr-0 w-9">
-                        {{ form_row(splitTransaction.vars.button_delete, {
-                            label: '<svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2.5 3.5h8M5 3.5V2.5h3v1M5.5 5.5v4M7.5 5.5v4M3 3.5l.5 7h6l.5-7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>',
-                            label_html: true,
-                            attr: {
-                                class: 'flex items-center justify-center w-7 h-7 rounded-lg text-white/25 hover:text-pink hover:bg-pink/10 transition-colors cursor-pointer border-0 bg-transparent flex-shrink-0'
-                            }
-                        }) }}
-                    </td>
-                </tr>
+                        </td>
+                        <td class="h-[38px] px-1.5 border-b border-r border-mm-grid relative">
+                            {{ form_row(splitTransaction.category, {label: false}) }}
+                            <button type="button" class="mm-input h-7 flex items-center gap-2 text-left cursor-pointer"
+                                    aria-haspopup="listbox" aria-expanded="false"
+                                    data-action="click->split-transaction-form#toggle" data-row-index="{{ loop.index0 }}">
+                                <span data-dot class="w-[7px] h-[7px] rounded-[2px] shrink-0 bg-mm-border-strong"></span>
+                                <span data-label class="flex-1 truncate text-mm-muted">Choose category…</span>
+                                <svg class="w-2.5 h-2.5 shrink-0 text-mm-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                            </button>
+                        </td>
+                        <td class="h-[38px] px-1.5 border-b border-r border-mm-grid relative">
+                            <div class="flex items-center gap-1">
+                                {{ form_widget(splitTransaction.amount, {
+                                    money_pattern: '{{ widget }}',
+                                    attr: {class: 'mm-input h-7 font-num text-right', 'data-action': 'input->split-transaction-form#recalc'}
+                                }) }}
+                                <span class="text-[12px] text-mm-muted">€</span>
+                            </div>
+                        </td>
+                        <td class="h-[38px] border-b border-mm-grid text-center">
+                            {{ form_row(splitTransaction.vars.button_delete, {
+                                label: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+                                label_html: true,
+                                attr: {class: 'inline-flex items-center justify-center w-7 h-7 rounded text-mm-muted hover:text-mm-danger hover:bg-mm-danger/10 cursor-pointer border-0 bg-transparent', 'aria-label': 'Remove part'}
+                            }) }}
+                        </td>
+                    </tr>
                 {% endfor %}
-            </tbody>
-        </table>
+                </tbody>
+            </table>
+        </div>
 
-        <!-- Add row + remaining -->
-        <div class="flex items-center justify-between mt-3 pb-4">
+        <div class="flex items-center justify-between">
             {{ form_widget(form.splitTransactions.vars.button_add, {
-                label: '<svg class="w-[14px] h-[14px]" viewBox="0 0 14 14" fill="none"><path d="M7 2v10M2 7h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>Add row',
+                label: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add part',
                 label_html: true,
-                attr: {
-                    class: 'inline-flex items-center gap-[6px] text-[12.5px] font-medium text-accent hover:text-white transition-colors cursor-pointer border-0 bg-transparent'
-                }
+                attr: {class: 'inline-flex items-center gap-1.5 h-7 text-[12.5px] font-medium text-mm-accent hover:underline cursor-pointer border-0 bg-transparent'}
             }) }}
 
-            <div
-                class="flex items-center gap-2 font-mono text-[12px]"
-                data-controller="transaction-amount"
-                data-action="split-transaction-form:render:finished@window->transaction-amount#renderFinished"
-            >
-                <span class="text-white/30">Remaining</span>
-                <span data-transaction-amount-target="differenceAmount" class="font-mono text-[12px] text-white/70">
+            <div class="flex items-center gap-2 text-[12.5px] text-mm-muted"
+                 data-controller="transaction-amount"
+                 data-action="split-transaction-form:render:finished@window->transaction-amount#renderFinished">
+                Remaining
+                <span data-transaction-amount-target="differenceAmount" class="font-num font-medium text-mm-text">
                     {{ transaction.getAmountDifferenceAsCurrency|format_currency('EUR', {}) }}
                 </span>
             </div>
         </div>
     </div>
 
-    <!-- Footer -->
-    <div class="flex justify-end gap-2 px-[22px] py-4 border-t border-white/[.07]">
-        <button
-            data-action="mdl#close"
-            class="inline-flex items-center px-[14px] py-[7px] rounded-lg text-[13px] font-medium text-white/70 bg-elevated border border-white/[.07] hover:border-white/[.15] hover:text-white transition-colors cursor-pointer border-0"
-        >
-            Cancel
-        </button>
-        <button
-            type="submit"
-            class="grad inline-flex items-center px-[14px] py-[7px] rounded-lg text-[13px] font-medium text-white shadow-[0_3px_12px_rgba(67,72,224,.3)] hover:opacity-90 transition-opacity cursor-pointer border-0"
-            formnovalidate
-        >
-            Save
-        </button>
-    </div>
+    <footer class="flex items-center gap-2.5 px-6 py-3.5 border-t border-mm-border">
+        <span class="font-num text-[11.5px] text-mm-muted">esc cancel</span>
+        <twig:Ui:Button variant="secondary" data-action="mdl#close" class="ml-auto">Cancel</twig:Ui:Button>
+        <twig:Ui:Button type="submit" formnovalidate>Save</twig:Ui:Button>
+    </footer>
 
     {{ form_end(form) }}
 
-    {{ include('transaction/_categoryDropdown.html.twig', { 'controller': 'split-transaction-form' }) }}
+    {{ include('transaction/_categoryDropdown.html.twig', {controller: 'split-transaction-form'}) }}
 </div>

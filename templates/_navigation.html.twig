@@ -1,57 +1,63 @@
-{% macro linkCssClass(route, prefix) %}
-    {% if route starts with prefix %}
-        class="nav-item nav-active relative flex items-center gap-[9px] px-[10px] py-2 rounded-lg cursor-pointer text-white text-[13px] font-medium bg-accent/[.14]"
+{#
+    Main navigation (Graphite sidebar). One entry per page; "match" lists route prefixes that mark the entry active.
+#}
+{% set icons = {
+    overview: 'M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z',
+    transactions: 'M4 6h16M4 12h16M4 18h10',
+    stock: 'M3 17l6-6 4 4 8-8M15 7h6v6',
+    categories: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+    rules: 'M4 6h10M4 12h7M4 18h10M17 9l3 3-3 3',
+    accounts: 'M3 7h18v12H3zM3 11h18M7 15h3',
+    settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12h2M3 12h2M12 3v2M12 19v2M17 7l1.4-1.4M5.6 18.4L7 17M17 17l1.4 1.4M5.6 5.6L7 7',
+    styleguide: 'M3 3h7v7H3zM14 3a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM3 17h18M3 21h11',
+} %}
+{% set main_nav = [
+    {group: 'Money', items: [
+        {label: 'Transactions', route: 'app_transaction_index', match: ['app_transaction', 'app_account_'], icon: icons.transactions},
+        {label: 'Stock Champions', route: 'app_stock_index', match: ['app_stock'], icon: icons.stock, hidden: not stock_enabled()},
+    ]},
+    {group: 'Administration', items: [
+        {label: 'Categories', route: 'app_settings_categorygroup_index', match: ['app_settings_categorygroup', 'app_settings_category_'], icon: icons.categories},
+        {label: 'Rules', route: 'app_settings_rule_index', match: ['app_settings_rule'], icon: icons.rules},
+        {label: 'Accounts', route: 'app_settings_account_index', match: ['app_settings_account', 'app_settings_subaccount'], icon: icons.accounts},
+        {label: 'Settings', route: 'app_settings_global_index', match: ['app_settings_global'], icon: icons.settings},
+        {label: 'Styleguide', route: 'app_styleguide', match: ['app_styleguide'], icon: icons.styleguide, hidden: app.environment != 'dev'},
+    ]},
+] %}
+{% set current_route = app.request.attributes.get('_route') ?? '' %}
+{% set main_account = get_main_account() %}
+
+<nav aria-label="Main" class="w-[232px] h-screen shrink-0 flex flex-col px-3 py-[18px] bg-mm-side border-r border-mm-border">
+    <a href="{{ path('app_transaction_index') }}" class="block px-2 pb-[22px]">
+        <img src="{{ asset('images/logo_dark.png') }}" alt="MoneyMate" width="141" height="32" class="logo-dark">
+        <img src="{{ asset('images/logo_light.png') }}" alt="MoneyMate" width="141" height="32" class="logo-light">
+    </a>
+
+    {% for section in main_nav %}
+        {% set items = section.items|filter(i => not (i.hidden ?? false)) %}
+        {% if items is not empty %}
+            <div class="flex flex-col gap-0.5 mb-[18px]">
+                <span class="px-2.5 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[.08em] text-mm-muted">{{ section.group }}</span>
+                {% for item in items %}
+                    {% set active = item.match|filter(m => current_route starts with m)|length > 0 %}
+                    <a href="{{ path(item.route) }}"
+                       {% if active %}aria-current="page"{% endif %}
+                       class="flex items-center gap-2.5 h-8 px-2.5 rounded-md transition-colors {{ active ? 'bg-mm-accent/15 text-mm-text font-semibold' : 'text-mm-muted font-medium hover:bg-mm-surface-2 hover:text-mm-text' }}">
+                        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ item.icon }}"/></svg>
+                        <span class="flex-1">{{ item.label }}</span>
+                    </a>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endfor %}
+
+    {% if main_account %}
+        <a href="{{ path('app_settings_account_index') }}" class="mt-auto flex flex-col gap-1 p-3 rounded-lg border border-mm-border bg-mm-surface hover:border-mm-border-strong transition-colors">
+            <span class="text-[11px] text-mm-muted">Main account</span>
+            <span class="font-semibold truncate">{{ main_account.account.name }} · {{ main_account.description }}</span>
+            <span class="font-num text-[15px] font-medium">{{ main_account.currentBalance ? main_account.currentBalance.balance|money : '—' }}</span>
+        </a>
     {% else %}
-        class="nav-item relative flex items-center gap-[9px] px-[10px] py-2 rounded-lg cursor-pointer text-white/70 text-[13px] hover:bg-white/5 hover:text-white transition-colors"
+        <a href="{{ path('app_settings_account_index') }}" class="mt-auto p-3 rounded-lg border border-dashed border-mm-border text-[12px] text-mm-muted hover:text-mm-text">No main account set yet →</a>
     {% endif %}
-{% endmacro %}
-
-<nav class="flex flex-col w-[220px] h-screen flex-shrink-0 bg-elevated border-r border-white/[.07]">
-    <!-- Logo -->
-    <div class="flex items-center gap-[10px] px-4 py-[18px]">
-        <img src="{{ asset('images/logo_neu.png') }}"/>
-    </div>
-
-    <!-- Nav sections -->
-    <div class="flex flex-col px-[10px] pt-3 pb-1 gap-[2px]">
-        <p class="text-[9.5px] font-semibold tracking-[.08em] uppercase text-white/40 px-2 mb-1">Overview</p>
-
-{#        <a href="{{ path('app_dashboard')}}" {{ _self.linkCssClass(app.request.get('_route'), 'app_dashboard') }}>#}
-{#            <svg class="w-4 h-4 opacity-65 flex-shrink-0" viewBox="0 0 16 16" fill="none"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.3"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.3"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.3"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.3"/></svg>#}
-{#            Dashboard#}
-{#        </a>#}
-
-        <a href="{{ path('app_transaction_index')}}" {{ _self.linkCssClass(app.request.get('_route'), 'app_transaction_index') }}>
-            <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 16 16" fill="none"><path d="M2 5h12M2 8h12M2 11h7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-            Transactions
-{#            <span class="ml-auto text-[10px] font-mono bg-pink/20 text-pink px-[5px] py-px rounded-full">52</span>#}
-        </a>
-
-{#        {% if stock_enabled() %}#}
-{#            <a href="{{ path('app_stock_index')}}" {{ _self.linkCssClass(app.request.get('_route'), 'app_stock_index') }}>#}
-{#                <svg class="w-4 h-4 opacity-65 flex-shrink-0" viewBox="0 0 16 16" fill="none"><path d="M2 13l3-4 2.5 2L10 7l2 2.5L14 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 4h-3M13 4v3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>#}
-{#                Stock Champions#}
-{#            </a>#}
-{#        {% endif %}#}
-    </div>
-
-    <div class="flex flex-col px-[10px] pt-3 pb-1 gap-[2px]">
-        <p class="text-[9.5px] font-semibold tracking-[.08em] uppercase text-white/40 px-2 mb-1">Administration</p>
-        <a href="{{ path('app_settings_categorygroup_index') }}" {{ _self.linkCssClass(app.request.get('_route'), 'app_settings_categorygroup_index') }}>
-            <svg class="w-4 h-4 opacity-65 flex-shrink-0" viewBox="0 0 16 16" fill="none"><rect x="2" y="3" width="12" height="10" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M5 7h6M5 10h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-            Categories
-        </a>
-{#        <a href="{{ path('app_settings_rule_index') }}" {{ _self.linkCssClass(app.request.get('_route'), 'app_settings_rule_index') }}>#}
-{#            <svg class="w-4 h-4 opacity-65 flex-shrink-0" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M2 8h8M2 12h5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="12.5" cy="11.5" r="2.5" stroke="currentColor" stroke-width="1.3"/><path d="M12.5 10.5v1l.7.7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>#}
-{#            Rules#}
-{#        </a>#}
-{#        <a href="{{ path('app_settings_account_index') }}" {{ _self.linkCssClass(app.request.get('_route'), 'app_settings_account_index') }}>#}
-{#            <svg class="w-4 h-4 opacity-65 flex-shrink-0" viewBox="0 0 16 16" fill="none"><rect x="1.5" y="4" width="13" height="9" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 7h13" stroke="currentColor" stroke-width="1.3"/><circle cx="4.5" cy="10.5" r="1" fill="currentColor"/><circle cx="7.5" cy="10.5" r="1" fill="currentColor"/></svg>#}
-{#            Accounts#}
-{#        </a>#}
-{#        <a href="{{ path('app_settings_global_index') }}" {{ _self.linkCssClass(app.request.get('_route'), 'app_settings_global_index') }}>#}
-{#            <svg class="w-4 h-4 opacity-65 flex-shrink-0" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.3"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.22 3.22l1.41 1.41M11.37 11.37l1.41 1.41M3.22 12.78l1.41-1.41M11.37 4.63l1.41-1.41" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>#}
-{#            Settings#}
-{#        </a>#}
-    </div>
 </nav>

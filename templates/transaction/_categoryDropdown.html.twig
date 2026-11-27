@@ -1,35 +1,29 @@
-<div
-    data-{{ controller }}-target="dropdown"
-    class="fixed z-[300] w-[240px] bg-card border border-white/[.12] rounded-xl shadow-[0_12px_36px_rgba(0,0,0,.55)] overflow-hidden hidden"
->
-    <!-- Search -->
-    <div class="p-2 border-b border-white/[.07]">
-        <div class="flex items-center gap-2 bg-elevated border border-white/[.07] rounded-lg px-2 py-[5px] focus-within:border-accent transition-colors">
-            <svg class="w-3 h-3 opacity-30 flex-shrink-0" viewBox="0 0 12 12" fill="none">
-                <circle cx="5" cy="5" r="3.5" stroke="currentColor" stroke-width="1.3"/>
-                <path d="M8 8l2 2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-            </svg>
-            <input
-                type="text"
-                placeholder="Search …"
-                class="bg-transparent border-none outline-none text-white font-sans text-[12px] w-full placeholder:text-white/30"
-                data-{{ controller }}-target="search"
-                data-action="keyup->{{ controller }}#handleKeyNavigation keydown->{{ controller }}#handleEscape"
-            >
-        </div>
-    </div>
-    <!-- Items -->
-    <div id="catList" class="max-h-52 overflow-y-auto py-1 scroll-area">
+{# Searchable category dropdown, shared by the grid (ta-dropdown-manager) and the split form (split-transaction-form). #}
+<div data-{{ controller }}-target="dropdown" class="mm-dropdown fixed z-[300] hidden">
+    <label class="mm-dropdown-search">
+        <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input type="text" placeholder="Search category" aria-label="Search category" autocomplete="off"
+               class="flex-1 min-w-0 w-full bg-transparent border-0 p-0 text-[12.5px] text-mm-text outline-none focus:ring-0 placeholder:text-mm-muted"
+               data-{{ controller }}-target="search"
+               data-action="keyup->{{ controller }}#handleKeyNavigation keydown->{{ controller }}#handleEscape">
+        <span class="font-num text-[10px] whitespace-nowrap">↑↓ ↵ esc</span>
+    </label>
+    <div class="max-h-72 overflow-y-auto py-1" role="listbox" aria-label="Categories">
         {% for group in categoryGroups %}
-            <div class="px-3 pt-2 pb-[3px] text-[10px] font-semibold tracking-[.07em] uppercase text-white/30">{{ group.groupName }}</div>
+            {% set group_index = loop.index %}
+            <div class="mm-dropdown-group" data-dropdown-group="{{ group_index }}">{{ group.groupName }}</div>
             {% for category in group.categories %}
-                <button
-                    class="w-full text-left px-3 py-[7px] text-[12.5px] text-white/70 hover:bg-white/[.05] hover:text-white transition-colors cursor-pointer border-0 bg-transparent"
-                    data-{{ controller }}-target="catItem"
-                    data-action="click->{{ controller }}#selectCategory"
-                    data-category-id="{{ category.id }}"
-                >
-                    {{ category.name }}
+                <button type="button" role="option" aria-selected="false"
+                        class="mm-dropdown-option w-full text-left border-0 bg-transparent"
+                        data-{{ controller }}-target="catItem"
+                        data-action="click->{{ controller }}#selectCategory"
+                        data-category-id="{{ category.id }}"
+                        data-category-name="{{ category.name }}"
+                        data-category-color="{{ group.color|default('#8B919C') }}"
+                        data-group="{{ group_index }}"
+                        data-search="{{ (category.name ~ ' ' ~ group.groupName)|lower }}">
+                    <span class="w-[7px] h-[7px] rounded-[2px] shrink-0" style="background: {{ group.color|default('#8B919C') }}"></span>
+                    <span class="flex-1 truncate">{{ category.name }}</span>
                 </button>
             {% endfor %}
         {% endfor %}

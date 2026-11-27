@@ -1,6 +1,6 @@
 PHP ?= php
 COMPOSER ?= composer
-SYMFONY ?= SYMFONY
+SYMFONY ?= symfony
 
 .PHONY: install
 install:

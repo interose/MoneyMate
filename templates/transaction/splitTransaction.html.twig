@@ -1,25 +1,34 @@
 {% extends 'base.html.twig' %}
 
+{% block title %}Edit transaction{% endblock %}
+
 {% block body %}
     <turbo-frame id="mdl">
-        {% if app.request.headers.get('turbo-frame') is not empty %}
-            <twig:ModalHeader>Split transaction</twig:ModalHeader>
-        {% endif %}
-
-        <!-- Original transaction summary -->
-        <div class="px-[22px] pt-4 pb-4 border-b border-white/[.07]">
-            <div class="flex items-center justify-between gap-4 bg-elevated rounded-lg px-4 py-3">
-                <p class="text-[12.5px] text-white/50 leading-relaxed flex-1 line-clamp-2">
-                    {{ transaction.descriptionRaw|replace({'/': ' ', '+' : ' '}) }}
+        {% set signed = transaction.isCredit ? transaction.amount : -transaction.amount %}
+        <header class="flex items-center gap-3 px-6 py-4 border-b border-mm-border">
+            <div class="flex-1 min-w-0">
+                <h2 class="text-[16px] font-semibold truncate">{{ transaction.name }}</h2>
+                <p class="text-[12px] text-mm-muted">
+                    {{ transaction.valutaDate|date('d.m.Y') }}
+                    {%- if transaction.bookingText %} · {{ transaction.bookingText }}{% endif %}
+                    {%- if transaction.subAccount %} · {{ transaction.subAccount.account.name }}{% endif %}
                 </p>
-                <span
-                    class="font-mono text-[14px] font-semibold text-white whitespace-nowrap flex-shrink-0 pl-4"
-                    data-transaction-amount-target="differenceAmount"
-                >
-                    {{ transaction.getAmountDifferenceAsCurrency|format_currency('EUR', {}) }}
-                </span>
             </div>
-        </div>
+            <span class="font-num text-[20px] font-medium {{ transaction.isCredit ? 'text-mm-income' : '' }}">{{ signed|money(true) }}</span>
+            <button type="button" data-action="mdl#close" aria-label="Close"
+                    class="w-[30px] h-[30px] flex items-center justify-center rounded-md border border-mm-border bg-mm-surface-2 text-mm-muted hover:text-mm-text">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+        </header>
+
+        <dl class="grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 px-6 py-3.5 bg-mm-surface-2 border-b border-mm-border text-[12.5px]">
+            <dt class="text-mm-muted">Purpose</dt>
+            <dd class="break-words">{{ transaction.descriptionRaw|replace({'/': ' ', '+': ' '}) }}</dd>
+            {% if transaction.accountNumber or transaction.bankCode %}
+                <dt class="text-mm-muted">Counterparty</dt>
+                <dd class="font-num text-[12px]">{{ transaction.accountNumber }}{% if transaction.bankCode %} · {{ transaction.bankCode }}{% endif %}</dd>
+            {% endif %}
+        </dl>
 
         <twig:SplitTransactionForm :form="form" :transaction="transaction" />
     </turbo-frame>

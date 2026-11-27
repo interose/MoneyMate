@@ -22,7 +22,7 @@ class CategoryRepository extends ServiceEntityRepository
     public function getCategoriesForDropdown(): array
     {
         $sql = <<<SQL
-SELECT c.id AS id, c.name AS categoryName, cg.name AS categoryGroupName
+SELECT c.id AS id, c.name AS categoryName, cg.name AS categoryGroupName, cg.color AS categoryGroupColor
 FROM category c
 LEFT JOIN category_group cg on c.category_group_id = cg.id
 ORDER BY ISNULL(cg.name), cg.name ASC, c.name ASC
@@ -38,6 +38,7 @@ SQL;
                 $nested[$groupName] = [
 //                    'groupId' => $row['categoryGroupId'],
                     'groupName' => $groupName,
+                    'color' => $row['categoryGroupColor'] ?? null,
                     'categories' => [],
                 ];
             }

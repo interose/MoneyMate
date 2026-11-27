@@ -1,34 +1,20 @@
 {% extends 'base.html.twig' %}
 
+{% block title %}Transactions{% endblock %}
+
 {% block body %}
-<!-- Topbar -->
-<header class="flex items-center h-14 px-6 gap-4 border-b border-white/[.07] flex-shrink-0">
-    <span class="text-[15px] font-semibold tracking-tight">Transactions</span>
-    <div class="ml-auto flex items-center gap-2">
-        {% if get_main_account_id() != 0 %}
-        <a
-            class="inline-flex items-center gap-[6px] px-[14px] py-[7px] rounded-lg text-[13px] font-medium text-white/70 bg-elevated border border-white/[.07] hover:border-white/[.15] hover:text-white transition-colors cursor-pointer"
-            href="{{ path('app_account_update_statements', {'id': get_main_account_id()}) }}"
-            data-turbo-frame="mdl"
-        >
-            <svg id="refreshIcon" class="w-[14px] h-[14px]" viewBox="0 0 14 14" fill="none">
-                <path d="M12 7A5 5 0 1 1 7 2a5 5 0 0 1 3.54 1.46L12 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"></path>
-                <path d="M12 2v3h-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"></path>
-            </svg>
-            Update
-        </a>
-        {% endif %}
-    </div>
+<header class="h-14 shrink-0 flex items-center gap-2.5 px-5 border-b border-mm-border">
+    <h1 class="mr-2 text-[17px] font-semibold tracking-[-.01em]">Transactions</h1>
+    {% include 'transaction/_filter.html.twig' %}
+    {% if get_main_account_id() %}
+        <twig:Ui:Button href="{{ path('app_account_update_statements', {id: get_main_account_id()}) }}" data-turbo-frame="mdl">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+            Fetch statements
+        </twig:Ui:Button>
+    {% endif %}
 </header>
 
-<!-- Filter bar -->
-<div class="flex items-center gap-2 px-4 py-[9px] border-b border-white/[.07] flex-shrink-0 flex-wrap">
-    {% include 'transaction/_filter.html.twig' %}
-    <span id="transaction-count" class="ml-auto font-mono text-[12px] text-white/40 whitespace-nowrap">{{ transactions|length }} Entries</span>
-</div>
-
-<!-- Scrollable table area -->
-<div class="scroll-area flex-1 overflow-y-auto px-6 pb-8">
+<div class="mm-grid-wrap flex-1 min-h-0">
     <turbo-frame
         id="transaction-list"
         data-controller="ta-dropdown-manager"

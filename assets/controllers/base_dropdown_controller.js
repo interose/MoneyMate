@@ -28,6 +28,7 @@ export default class BaseDropdownController extends Controller {
             this.close();
             return;
         }
+        this.currentButton?.setAttribute('aria-expanded', 'false');
 
         // Store current button reference
         this.currentButton = button;
@@ -37,14 +38,23 @@ export default class BaseDropdownController extends Controller {
         this.searchTarget.value = "";
         this.#filterCategories({ target: this.searchTarget }); // Reset filter
 
-        // Positioning relative to the anchor button
+        // Position (the dropdown is position: fixed) below the anchor, or above it near the bottom edge
+        this.currentButton?.setAttribute('aria-expanded', 'true');
         const rect = button.getBoundingClientRect();
-        this.dropdownTarget.style.top = `${rect.bottom + window.scrollY}px`;
-        this.dropdownTarget.style.left = `${rect.left + window.scrollX}px`;
         this.dropdownTarget.classList.remove("hidden");
-        this.dropdownTarget.dataset.transactionId = button.dataset.transactionId;
-        this.dropdownTarget.dataset.splitTransactionId = button.dataset.splitTransactionId;
-        this.dropdownTarget.dataset.splitFirst = button.dataset.splitFirst;
+        const height = this.dropdownTarget.offsetHeight;
+        const width = this.dropdownTarget.offsetWidth;
+        const below = rect.bottom + 4 + height <= window.innerHeight;
+        this.dropdownTarget.style.top = `${below ? rect.bottom + 4 : Math.max(8, rect.top - height - 4)}px`;
+        this.dropdownTarget.style.left = `${Math.min(rect.left, window.innerWidth - width - 8)}px`;
+        // Copy the row context; missing keys must be removed, not set to the string "undefined"
+        for (const key of ['transactionId', 'splitTransactionId', 'splitFirst']) {
+            if (button.dataset[key] !== undefined) {
+                this.dropdownTarget.dataset[key] = button.dataset[key];
+            } else {
+                delete this.dropdownTarget.dataset[key];
+            }
+        }
 
         setTimeout(() => {
             this.searchTarget.focus();
@@ -90,6 +100,7 @@ export default class BaseDropdownController extends Controller {
     close() {
         if (this.hasDropdownTarget) {
             this.dropdownTarget.classList.add("hidden")
+            this.currentButton?.setAttribute('aria-expanded', 'false');
             this.currentButton = null
         }
     }
@@ -108,27 +119,31 @@ export default class BaseDropdownController extends Controller {
     // -------------------------
     #updateHighlight(visibleItems) {
         visibleItems.forEach((item, idx) => {
-            if (idx === this.currentActiveIndex) {
-                item.classList.replace('text-white/70', 'text-white');
-                item.classList.replace('bg-transparent', 'bg-white/[.05]');
+            const active = idx === this.currentActiveIndex;
+            item.setAttribute('aria-selected', active ? 'true' : 'false');
+            if (active) {
                 item.scrollIntoView({ block: 'nearest' });
-            } else {
-                item.classList.replace('text-white', 'text-white/70');
-                item.classList.replace('bg-white/[.05]', 'bg-transparent');
             }
         });
     }
 
     #filterCategories(event) {
-        const filter = event.target.value.toLowerCase();
+        const filter = event.target.value.toLowerCase().trim();
+        const visibleGroups = new Set();
 
         this.catItemTargets.forEach(item => {
-            if (item.textContent.toLowerCase().includes(filter)) {
-                item.style.display = "";
-            } else {
-                item.style.display = "none";
-                item.classList.remove('bg-active');
+            const haystack = item.dataset.search ?? item.textContent.toLowerCase();
+            const visible = haystack.includes(filter);
+            item.style.display = visible ? "" : "none";
+            item.setAttribute('aria-selected', 'false');
+            if (visible) {
+                visibleGroups.add(item.dataset.group);
             }
+        });
+
+        // Hide group headings without visible categories
+        this.dropdownTarget.querySelectorAll('[data-dropdown-group]').forEach(heading => {
+            heading.style.display = visibleGroups.has(heading.dataset.dropdownGroup) ? "" : "none";
         });
     }
 }

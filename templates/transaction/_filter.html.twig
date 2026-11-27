@@ -1,18 +1,8 @@
-<div
-    data-controller="ta-filter"
-    data-action="keydown.meta+k@window->ta-filter#focusSearch keydown.ctrl+k@window->ta-filter#focusSearch"
->
-    <form
-        action="{{ path('app_transaction_index') }}"
-        data-turbo-stream
-        data-ta-filter-target="form"
-        class="flex flex-row gap-3 items-center"
-    >
+<div class="flex-1 flex items-center"
+     data-controller="ta-filter"
+     data-action="keydown.meta+k@window->ta-filter#focusSearch keydown.ctrl+k@window->ta-filter#focusSearch">
+    <form action="{{ path('app_transaction_index') }}" data-turbo-stream data-ta-filter-target="form" class="flex-1 flex items-center gap-2.5">
         {% include 'transaction/_monthPicker.html.twig' %}
-
-        <!-- Separator -->
-        <div class="w-px h-5 bg-white/[.07] flex-shrink-0"></div>
-
         {% include 'transaction/_filterSearch.html.twig' %}
     </form>
 </div>

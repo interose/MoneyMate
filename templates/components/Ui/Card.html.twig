@@ -1,0 +1,27 @@
+{#
+    Surface for a content area. title/subtitle: optional head; block "actions" right in the head; block "footer" below.
+    padded: false for content that reaches the edges (grids).
+    Usage: <twig:Ui:Card title="Largest expenses" padded="{{ false }}"> … </twig:Ui:Card>
+#}
+{% props title = null, subtitle = null, padded = true %}
+
+{% set actions %}{% block actions %}{% endblock %}{% endset %}
+{% set footer %}{% block footer %}{% endblock %}{% endset %}
+
+<section {{ attributes.defaults({class: 'bg-mm-surface border border-mm-border rounded-lg overflow-hidden'}) }}>
+    {% if title or actions|trim is not empty %}
+        <header class="flex items-center justify-between gap-3 px-4 pt-3 {{ padded ? '' : 'pb-2.5' }}">
+            <div class="min-w-0">
+                {% if title %}<h2 class="text-[13.5px] font-semibold text-mm-text">{{ title }}</h2>{% endif %}
+                {% if subtitle %}<p class="text-[12px] text-mm-muted">{{ subtitle }}</p>{% endif %}
+            </div>
+            {% if actions|trim is not empty %}<div class="flex items-center gap-2">{{ actions }}</div>{% endif %}
+        </header>
+    {% endif %}
+    <div class="{{ padded ? 'p-4' : '' }}{{ padded and title ? ' pt-3' : '' }}">
+        {% block content %}{% endblock %}
+    </div>
+    {% if footer|trim is not empty %}
+        <footer class="px-4 py-2.5 border-t border-mm-border text-[12px] text-mm-muted">{{ footer }}</footer>
+    {% endif %}
+</section>

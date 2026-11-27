@@ -1,0 +1,356 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Styleguide{% endblock %}
+
+{% macro section(title, text) %}
+    <div class="mb-3">
+        <h2 class="text-[15px] font-semibold text-mm-text">{{ title }}</h2>
+        {% if text %}<p class="text-[12.5px] text-mm-muted">{{ text }}</p>{% endif %}
+    </div>
+{% endmacro %}
+
+{% block body %}
+<div data-controller="theme-toggle" data-theme="dark" class="flex flex-col flex-1 min-h-0 bg-mm-bg text-mm-text font-ui text-[13px]">
+
+<twig:Ui:PageHeader title="Styleguide" subtitle="Graphite – Referenz für Tokens und Basiskomponenten. Nur in dev erreichbar.">
+    <twig:block name="actions">
+        <twig:Ui:Button variant="secondary" data-action="theme-toggle#toggle">Dark / Light umschalten</twig:Ui:Button>
+    </twig:block>
+</twig:Ui:PageHeader>
+
+<div class="flex-1 min-h-0 overflow-y-auto">
+<div class="max-w-[1200px] px-5 py-6 space-y-10">
+
+    {# Colours #}
+    <section>
+        {{ _self.section('Farben', 'CSS-Variablen in assets/styles/app.css, als Tailwind-Farben mm-* (mit Deckkraft: bg-mm-accent/15). data-theme="light" auf einem Wrapper schaltet um.') }}
+        <div class="grid grid-cols-3 md:grid-cols-5 xl:grid-cols-8 gap-3">
+            {% for t in [
+                {name: 'mm-bg', dark: '#0E0F12', light: '#F4F5F7', cls: 'bg-mm-bg'},
+                {name: 'mm-side', dark: '#111216', light: '#ECEEF1', cls: 'bg-mm-side'},
+                {name: 'mm-surface', dark: '#16181D', light: '#FFFFFF', cls: 'bg-mm-surface'},
+                {name: 'mm-surface-2', dark: '#1D2027', light: '#F0F2F5', cls: 'bg-mm-surface-2'},
+                {name: 'mm-border', dark: '#2A2E36', light: '#D9DDE3', cls: 'bg-mm-border'},
+                {name: 'mm-border-strong', dark: '#3A3F49', light: '#B9BFC9', cls: 'bg-mm-border-strong'},
+                {name: 'mm-grid', dark: '#20232A', light: '#E7E9ED', cls: 'bg-mm-grid'},
+                {name: 'mm-alt', dark: '#14161A', light: '#FAFBFC', cls: 'bg-mm-alt'},
+                {name: 'mm-text', dark: '#E6E8EC', light: '#15181D', cls: 'bg-mm-text'},
+                {name: 'mm-muted', dark: '#8B919C', light: '#5F6673', cls: 'bg-mm-muted'},
+                {name: 'mm-accent', dark: '#4C8DFF', light: '#2563EB', cls: 'bg-mm-accent'},
+                {name: 'mm-on-accent', dark: '#08111F', light: '#FFFFFF', cls: 'bg-mm-on-accent'},
+                {name: 'mm-income', dark: '#3FCF8E', light: '#12865A', cls: 'bg-mm-income'},
+                {name: 'mm-warn', dark: '#F2B34B', light: '#A15C00', cls: 'bg-mm-warn'},
+                {name: 'mm-danger', dark: '#F08AA6', light: '#A33355', cls: 'bg-mm-danger'},
+                {name: 'mm-regex', dark: '#B18CFF', light: '#6B3FC4', cls: 'bg-mm-regex'},
+            ] %}
+                <div class="rounded-md border border-mm-border overflow-hidden bg-mm-surface">
+                    <div class="h-10 {{ t.cls }} border-b border-mm-border"></div>
+                    <div class="px-2.5 py-2 text-[11px]">
+                        <p class="font-semibold">{{ t.name }}</p>
+                        <p class="font-num text-mm-muted">{{ t.dark }} · {{ t.light }}</p>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    {# Category palette #}
+    <section>
+        {{ _self.section('Kategoriefarben · 12-bit rainbow', 'Für Kategoriegruppen und Diagramme (bg-rainbow-1 … 12, gespeichert als Hex an der CategoryGroup). Gelb (5) nur im Dark-Theme.') }}
+        <div class="grid grid-cols-6 md:grid-cols-12 gap-2">
+            {% for hex in ['#881177', '#aa3355', '#cc6666', '#ee9944', '#eedd00', '#99dd55', '#44dd88', '#22ccbb', '#00bbcc', '#0099cc', '#3366bb', '#663399'] %}
+                <div class="flex flex-col gap-1">
+                    <div class="h-9 rounded-md" style="background: {{ hex }}"></div>
+                    <span class="font-num text-[10.5px] text-mm-muted">{{ loop.index }} · {{ hex }}</span>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    {# Typography #}
+    <section>
+        {{ _self.section('Schrift', 'Inter (font-ui) für die Oberfläche, JetBrains Mono (font-num) für Datum, Beträge, IBAN und Muster.') }}
+        <twig:Ui:Card>
+            <div class="space-y-2.5">
+                <p class="text-[17px] font-semibold tracking-[-.01em]">Seitentitel · 17 px semibold (H1 im PageHeader)</p>
+                <p class="text-[13.5px] font-semibold">Kartentitel · 13,5 px semibold</p>
+                <p class="text-[13px]">Fließtext · 13 px</p>
+                <p class="text-[12.5px]">Grid-Zelle · 12,5 px</p>
+                <p class="text-[12px] text-mm-muted">Hilfstext · 12 px muted</p>
+                <p class="text-[11px] uppercase tracking-[.06em] text-mm-muted">Label · 11 px uppercase</p>
+                <p class="font-num text-[22px] font-medium">{{ 549740|money }}</p>
+                <p class="font-num text-[13px] text-mm-muted">DE89 3704 0044 0532 0130 00 · 04.11.2026</p>
+            </div>
+        </twig:Ui:Card>
+    </section>
+
+    {# Buttons #}
+    <section>
+        {{ _self.section('Buttons', 'Eine primäre Aktion pro Bereich. md = 30 px (Standard), sm = 26 px in Grids und Toolbars.') }}
+        <twig:Ui:Card>
+            <div class="space-y-3">
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <twig:Ui:Button>Fetch statements</twig:Ui:Button>
+                    <twig:Ui:Button variant="secondary">Cancel</twig:Ui:Button>
+                    <twig:Ui:Button variant="ghost">Reset split</twig:Ui:Button>
+                    <twig:Ui:Button variant="danger">Delete rule</twig:Ui:Button>
+                    <twig:Ui:Button disabled>Disabled</twig:Ui:Button>
+                    <twig:Ui:Button href="#">As link</twig:Ui:Button>
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <twig:Ui:Button size="sm">Primary sm</twig:Ui:Button>
+                    <twig:Ui:Button size="sm" variant="secondary">Secondary sm</twig:Ui:Button>
+                    <twig:Ui:Button size="sm" variant="ghost">Ghost sm</twig:Ui:Button>
+                    <twig:Ui:Button size="sm" variant="danger">Danger sm</twig:Ui:Button>
+                    <span class="mm-kbd">⌘K</span>
+                    <span class="mm-kbd">⌘↵</span>
+                </div>
+            </div>
+        </twig:Ui:Card>
+    </section>
+
+    {# Badges, categories, amounts #}
+    <section>
+        {{ _self.section('Badges, Kategorien, Beträge', 'Status nur über tone. Beträge immer in Cent übergeben (|money bzw. Ui:Amount).') }}
+        <twig:Ui:Card>
+            <div class="space-y-4">
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <twig:Ui:Badge>neutral</twig:Ui:Badge>
+                    <twig:Ui:Badge tone="success">● active</twig:Ui:Badge>
+                    <twig:Ui:Badge tone="warning">Uncategorized</twig:Ui:Badge>
+                    <twig:Ui:Badge tone="danger">+11 % over</twig:Ui:Badge>
+                    <twig:Ui:Badge tone="info">split +1</twig:Ui:Badge>
+                    <twig:Ui:Badge tone="regex" mono>.* regex</twig:Ui:Badge>
+                    <twig:Ui:Badge tone="success" mono>≈ simple</twig:Ui:Badge>
+                </div>
+                <div class="flex flex-wrap items-center gap-6">
+                    <twig:Ui:CategoryChip name="Groceries" group="Household" color="#22ccbb" />
+                    <twig:Ui:CategoryChip name="Fuel" group="Mobility" color="#ee9944" />
+                    <twig:Ui:CategoryChip name="Electricity" group="Housing" color="#881177" />
+                    <twig:Ui:CategoryChip />
+                </div>
+                <div class="flex flex-wrap items-center gap-6 text-[13px]">
+                    <twig:Ui:Amount cents="{{ -8437 }}" />
+                    <twig:Ui:Amount cents="{{ 365323 }}" />
+                    <twig:Ui:Amount cents="{{ 549740 }}" signed="{{ false }}" />
+                    <span class="font-num">{{ 0|money }}</span>
+                </div>
+            </div>
+        </twig:Ui:Card>
+    </section>
+
+    {# Stat cards and cards #}
+    <section>
+        {{ _self.section('Kennzahlen und Karten', null) }}
+        <div class="grid grid-cols-4 gap-3 mb-4">
+            <twig:Ui:StatCard label="Income" value="{{ 365323|money(true) }}" hint="±0 % vs. October" tone="income" />
+            <twig:Ui:StatCard label="Spending" value="{{ (-150424)|money }}" hint="−35 % vs. October" />
+            <twig:Ui:StatCard label="Net saved" value="{{ 214899|money(true) }}" hint="59 % of income" tone="income" />
+            <twig:Ui:StatCard label="Balance" value="{{ 549740|money }}" hint="since 1 Nov" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+            <twig:Ui:Card title="Spending by category" subtitle="spent / budget">
+                <twig:block name="actions"><twig:Ui:Button size="sm" variant="secondary">Budgets</twig:Ui:Button></twig:block>
+                <div class="space-y-3">
+                    {% for c in [{n: 'Housing', hex: '#881177', spent: 44503, budget: 40000}, {n: 'Household', hex: '#22ccbb', spent: 41961, budget: 60000}, {n: 'Mobility', hex: '#ee9944', spent: 19010, budget: 25000}] %}
+                        {% set over = c.spent > c.budget %}
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-2 text-[12.5px]">
+                                <span class="w-2 h-2 rounded-[2px]" style="background: {{ c.hex }}"></span>
+                                <span class="flex-1">{{ c.n }}</span>
+                                <span class="font-num text-[12px] {{ over ? 'text-mm-danger' : '' }}">{{ c.spent|money }}</span>
+                                <span class="font-num text-[11.5px] text-mm-muted w-16 text-right">/ {{ (c.budget / 100)|number_format(0, ',', '.') }}</span>
+                            </div>
+                            <div class="h-[5px] rounded-full bg-mm-surface-2 overflow-hidden">
+                                <div class="h-full rounded-full" style="width: {{ min(100, (c.spent / c.budget * 100)|round) }}%; background: {{ over ? '#aa3355' : c.hex }}"></div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+                <twig:block name="footer">Über Budget wird in rainbow-2 (#aa3355) gezeichnet.</twig:block>
+            </twig:Ui:Card>
+            <twig:Ui:Card title="Leerer Zustand" padded="{{ false }}">
+                <twig:Ui:EmptyState title="No Champions imported yet" text="Connect your Börsenverlag account in Settings and run the first import.">
+                    <twig:block name="actions"><twig:Ui:Button>Open settings</twig:Ui:Button></twig:block>
+                </twig:Ui:EmptyState>
+            </twig:Ui:Card>
+        </div>
+    </section>
+
+    {# Grid #}
+    <section>
+        {{ _self.section('Grid · nur Transaktionen', 'CSS-Klassen .mm-grid-wrap / .mm-grid: 26 px Zeilen, Spaltenlinien, Zebra, aria-selected für die aktive Zeile. Datum mit .date, Beträge mit .num. Füllt den Inhaltsbereich ohne Rand.') }}
+        <div class="relative border border-mm-border">
+            <div class="mm-grid-wrap">
+                <table class="mm-grid">
+                    <thead>
+                        <tr><th style="width: 64px">Date ↑</th><th style="width: 180px">Payee / sender</th><th>Purpose</th><th style="width: 220px">Category</th><th style="width: 110px" class="num">Amount</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for t in transactions %}
+                            <tr {% if t.selected ?? false %}aria-selected="true"{% endif %}>
+                                <td class="date">{{ t.date }}</td>
+                                <td class="font-medium">{{ t.payee }}</td>
+                                <td class="muted truncate-cell">{{ t.purpose }}</td>
+                                <td><twig:Ui:CategoryChip name="{{ t.category }}" group="{{ t.group }}" color="{{ t.color }}" /></td>
+                                <td class="num"><twig:Ui:Amount cents="{{ t.amount }}" /></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    {# Regular table #}
+    <section>
+        {{ _self.section('Tabelle', 'Für alle Tabellen außer den Transaktionen (Regeln, Kategorien, Konten, Champions, Listen im Overview): .mm-table-wrap / .mm-table – 46 px Zeilen, 14 px Innenabstand, nur waagerechte Linien, Kopf in Versalien. Im Seiteninhalt mit 20 px Rand, in Karten mit .mm-table-compact (38 px).') }}
+        <div class="mm-table-wrap">
+            <table class="mm-table">
+                <thead>
+                    <tr><th>Rule</th><th>Type</th><th>Pattern</th><th>Applies to</th><th>Category</th><th class="num">Matches</th><th>Status</th><th class="actions"></th></tr>
+                </thead>
+                <tbody>
+                    {% for r in rules %}
+                        <tr {% if not r.active %}aria-disabled="true"{% endif %}>
+                            <td><span class="font-medium">{{ r.name }}</span> <span class="font-num text-[10.5px] text-mm-muted">P{{ r.priority }}</span></td>
+                            <td>{% if r.regex %}<twig:Ui:Badge tone="regex" mono>.* regex</twig:Ui:Badge>{% else %}<twig:Ui:Badge tone="success" mono>≈ simple</twig:Ui:Badge>{% endif %}</td>
+                            <td class="font-num text-[12px] text-mm-warn">{{ r.pattern }}</td>
+                            <td class="muted">{{ r.field }}</td>
+                            <td><twig:Ui:CategoryChip name="{{ r.category }}" group="{{ r.group }}" color="{{ r.color }}" /></td>
+                            <td class="num">{{ r.matches }}</td>
+                            <td><span class="inline-flex items-center gap-1.5 text-[12px] {{ r.active ? '' : 'text-mm-muted' }}"><span class="w-1.5 h-1.5 rounded-full {{ r.active ? 'bg-mm-income' : 'bg-mm-muted' }}"></span>{{ r.active ? 'active' : 'draft' }}</span></td>
+                            <td class="actions"><twig:Ui:Button size="sm" variant="ghost" aria-label="More actions">⋯</twig:Ui:Button></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="mt-4 grid grid-cols-2 gap-3">
+            <twig:Ui:Card title="Largest expenses" padded="{{ false }}">
+                <div class="mm-table-wrap mm-table-compact rounded-none border-0 border-t">
+                    <table class="mm-table">
+                        <tbody>
+                            {% for t in transactions|filter(t => t.amount < 0)|sort((a, b) => a.amount <=> b.amount)|slice(0, 3) %}
+                                <tr>
+                                    <td class="font-num text-[11.5px] text-mm-muted w-16">{{ t.date }}</td>
+                                    <td class="font-medium">{{ t.payee }}</td>
+                                    <td><twig:Ui:CategoryChip name="{{ t.category }}" color="{{ t.color }}" /></td>
+                                    <td class="num"><twig:Ui:Amount cents="{{ t.amount }}" /></td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </twig:Ui:Card>
+            <div class="text-[12.5px] text-mm-muted self-center">
+                Faustregel: <strong class="text-mm-text">.mm-grid</strong> nur für die Transaktionstabelle (viele Zeilen, Inline-Bearbeitung).
+                Alles andere ist <strong class="text-mm-text">.mm-table</strong>.
+            </div>
+        </div>
+    </section>
+
+    {# Dropdown, filters, form fields #}
+    <section>
+        {{ _self.section('Kategorie-Dropdown, Filter, Formularfelder', 'Dropdown mit Suchfeld, Gruppen und Tastatursteuerung (Grid-Zelle, Regel-Dialog). Filter als .mm-segmented mit aria-pressed.') }}
+        <div class="grid grid-cols-[auto_1fr] gap-6 items-start">
+            <div class="mm-dropdown" role="listbox" aria-label="Category">
+                <label class="mm-dropdown-search">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                    <input type="text" value="fu" aria-label="Filter categories" class="flex-1 min-w-0 w-full bg-transparent border-0 p-0 text-[12.5px] text-mm-text outline-none focus:ring-0">
+                    <span class="font-num text-[10px] whitespace-nowrap">↑↓ ↵ esc</span>
+                </label>
+                <div class="py-1">
+                    <div class="mm-dropdown-group">Mobility</div>
+                    <div class="mm-dropdown-option" role="option" aria-selected="true"><span class="w-[7px] h-[7px] rounded-[2px] bg-rainbow-4"></span><span class="flex-1"><mark>Fu</mark>el</span><span class="text-mm-accent">✓</span></div>
+                    <div class="mm-dropdown-option" role="option" aria-selected="false"><span class="w-[7px] h-[7px] rounded-[2px] bg-rainbow-4"></span><span>Car re<mark>fu</mark>nds</span></div>
+                    <div class="mm-dropdown-group">Housing</div>
+                    <div class="mm-dropdown-option" role="option" aria-selected="false"><span class="w-[7px] h-[7px] rounded-[2px] bg-rainbow-1"></span><span><mark>Fu</mark>rniture</span></div>
+                    <div class="flex items-center gap-2 h-7 mt-1 px-2.5 border-t border-mm-border text-[12px] text-mm-accent">+ Create category “fu”</div>
+                </div>
+            </div>
+            <twig:Ui:Card>
+                <div class="space-y-5">
+                    <div class="mm-segmented" role="group" aria-label="Rule type">
+                        <button type="button" aria-pressed="true">All <span class="font-num text-[11px] text-mm-muted">9</span></button>
+                        <button type="button" aria-pressed="false">Simple</button>
+                        <button type="button" aria-pressed="false">Regex</button>
+                        <button type="button" aria-pressed="false">Inactive</button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-x-5 gap-y-4">
+                        <div>
+                            <label class="mm-label" for="sg-name">Rule name *</label>
+                            <input id="sg-name" class="mm-input" value="Streaming">
+                            <p class="mm-help">Shown in the rules grid</p>
+                        </div>
+                        <div>
+                            <label class="mm-label" for="sg-pattern">Pattern *</label>
+                            <input id="sg-pattern" class="mm-input font-num text-mm-warn" value="" aria-invalid="true" placeholder="e.g. (spotify|netflix)">
+                            <p class="mm-error">Please enter a pattern.</p>
+                        </div>
+                        <div>
+                            <label class="mm-label" for="sg-field">Apply to field</label>
+                            <select id="sg-field" class="mm-input"><option>Payee</option><option>Purpose</option><option>Payee + purpose</option><option>IBAN</option></select>
+                        </div>
+                        <div>
+                            <label class="mm-label" for="sg-budget">Monthly budget</label>
+                            <input id="sg-budget" class="mm-input font-num text-right" value="400,00 €">
+                        </div>
+                        <label class="col-span-2 flex items-center gap-2.5 text-[12.5px]">
+                            <span class="mm-switch"><input type="checkbox" checked><span></span></span>
+                            Show on Overview
+                        </label>
+                    </div>
+                </div>
+            </twig:Ui:Card>
+        </div>
+    </section>
+
+    {# Notices #}
+    <section>
+        {{ _self.section('Hinweise', 'Ui:Notice als Leiste über einem Grid oder in Dialogen.') }}
+        <div class="space-y-2">
+            <twig:Ui:Notice tone="info">Statements are fetched automatically every morning at 08:00.</twig:Ui:Notice>
+            <twig:Ui:Notice tone="success">Rule saved · 2 transactions categorized.</twig:Ui:Notice>
+            <twig:Ui:Notice tone="warning">3 uncategorized transactions match no rule — PayPal Europe, Amazon EU, Zalando SE
+                <twig:block name="actions"><a href="#" class="font-medium text-mm-warn">Show them →</a></twig:block>
+            </twig:Ui:Notice>
+            <twig:Ui:Notice tone="danger" title="TAN required.">Confirm the login in your banking app to continue.</twig:Ui:Notice>
+        </div>
+    </section>
+
+    {# Modal panel #}
+    <section>
+        {{ _self.section('Dialog', 'Ui:ModalPanel ist der Inhalt des globalen Dialogs (turbo-frame mdl). Zweispaltig wie im Regel-Dialog: Eingaben links, Live-Vorschau rechts.') }}
+        <div class="max-w-[900px] rounded-xl border border-mm-border-strong overflow-hidden shadow-[0_30px_80px_rgba(0,0,0,.45)]">
+            <twig:Ui:ModalPanel title="New rule" subtitle="Define when a category is assigned automatically">
+                <div class="grid grid-cols-[1fr_1.1fr] gap-6">
+                    <div class="space-y-4">
+                        <div><label class="mm-label" for="sg-m-name">Rule name *</label><input id="sg-m-name" class="mm-input" value="Streaming"></div>
+                        <div><label class="mm-label" for="sg-m-pattern">Pattern *</label><input id="sg-m-pattern" class="mm-input font-num text-mm-warn" value="/(spotify|netflix|disney)/i"></div>
+                    </div>
+                    <div class="rounded-md border border-mm-income/45 overflow-hidden">
+                        <div class="flex items-center gap-2 h-8 px-3 bg-mm-surface-2 border-b border-mm-border font-num text-[11px]">
+                            <span class="w-[7px] h-[7px] rounded-full bg-mm-income"></span><span class="text-mm-muted">live preview</span><span class="ml-auto text-mm-income">7 of 412 matched</span>
+                        </div>
+                        {% for row in [['07.11.26', 'Spotify', ' AB'], ['11.11.26', 'Netflix', ''], ['02.11.26', 'Disney', ' Plus']] %}
+                            <div class="flex items-center gap-3 h-[30px] px-3 border-b border-mm-grid text-[12px]">
+                                <span class="text-mm-income">✓</span>
+                                <span class="font-num text-[11.5px] text-mm-muted">{{ row[0] }}</span>
+                                <span class="font-num"><mark class="bg-mm-warn/30 text-mm-text rounded-sm px-px">{{ row[1] }}</mark>{{ row[2] }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                <twig:block name="footer">
+                    <twig:Ui:Button variant="secondary">Cancel</twig:Ui:Button>
+                    <twig:Ui:Button>Save rule</twig:Ui:Button>
+                </twig:block>
+            </twig:Ui:ModalPanel>
+        </div>
+    </section>
+
+</div>
+</div>
+</div>
+{% endblock %}

@@ -1,29 +1,40 @@
+{#
+    App frame (Graphite). Theme comes from the mm_theme cookie (dark | light | system), see theme_controller.js.
+    Pages fill {% block body %}; start them with <twig:Ui:PageHeader> and put scrolling content in a flex-1 overflow-y-auto box.
+#}
+{% set theme_pref = app.request.cookies.get('mm_theme', 'dark') %}
+{% set theme_pref = theme_pref in ['dark', 'light', 'system'] ? theme_pref : 'dark' %}
 <!DOCTYPE html>
-<html>
+<html lang="en" data-theme="{{ theme_pref == 'light' ? 'light' : 'dark' }}" data-theme-pref="{{ theme_pref }}">
     <head>
         <meta charset="UTF-8">
-        <title>{% block title %}{% endblock %}</title>
+        <title>{% block title %}{% endblock %}{{ block('title') is not empty ? ' · ' : '' }}MoneyMate</title>
+        {% if theme_pref == 'system' %}
+            <script>
+                (() => {
+                    const mq = window.matchMedia('(prefers-color-scheme: light)');
+                    const apply = () => { document.documentElement.dataset.theme = mq.matches ? 'light' : 'dark'; };
+                    apply();
+                    mq.addEventListener('change', apply);
+                })();
+            </script>
+        {% endif %}
         <link href="data:image/x-icon;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQEAYAAABPYyMiAAAABmJLR0T///////8JWPfcAAAACXBIWXMAAABIAAAASABGyWs+AAAAF0lEQVRIx2NgGAWjYBSMglEwCkbBSAcACBAAAeaR9cIAAAAASUVORK5CYII=" rel="icon" type="image/x-icon" />
-        <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
         {% block stylesheets %}{% endblock %}
 
         {% block javascripts %}
             {% block importmap %}{{ importmap('app') }}{% endblock %}
         {% endblock %}
     </head>
-    <body class="flex font-sans bg-bg text-white text-[13.5px]">
+    <body class="flex font-ui bg-mm-bg text-mm-text text-[13px]">
 
         {% include '_navigation.html.twig' %}
 
-        <div class="flex flex-col flex-1 overflow-hidden min-w-0">
+        <main class="flex flex-col flex-1 overflow-hidden min-w-0">
             {% block body %}{% endblock %}
-        </div>
-
-{#        <div class="flex bg-gray-50 dark:bg-gray-900">#}
-{#            <div id="main-content" class="relative w-full h-full bg-gray-50 lg:ml-64 dark:bg-gray-900">#}
-{#                <main class="{% block main_css_class %}{% endblock %}">{% block body %}{% endblock %}</main>#}
-{#            </div>#}
-{#        </div>#}
+        </main>
 
         <twig:Modal>
             <turbo-frame
@@ -42,18 +53,13 @@
             </turbo-frame>
 
             <twig:block name="loading_template">
-                <div class="bg-space-pattern bg-cover rounded-lg p-8">
-                    <div class="space-y-2">
-                        <div class="h-4 bg-gray-700 rounded w-3/4 animate-pulse"></div>
-                        <div class="h-4 bg-gray-700 rounded animate-pulse"></div>
-                        <div class="h-4 bg-gray-700 rounded animate-pulse"></div>
-                        <div class="h-4"></div>
-                        <div class="h-4 bg-gray-700 rounded animate-pulse"></div>
-                        <div class="h-4 bg-gray-700 rounded w-1/2 animate-pulse"></div>
-                        <div class="h-4 bg-gray-700 rounded w-3/4 animate-pulse"></div>
-                        <div class="h-4"></div>
-                        <div class="h-4 bg-gray-700 rounded w-1/2 animate-pulse"></div>
-                    </div>
+                <div class="p-8 space-y-2">
+                    <div class="h-4 bg-mm-surface-2 rounded w-3/4 animate-pulse"></div>
+                    <div class="h-4 bg-mm-surface-2 rounded animate-pulse"></div>
+                    <div class="h-4 bg-mm-surface-2 rounded animate-pulse"></div>
+                    <div class="h-4"></div>
+                    <div class="h-4 bg-mm-surface-2 rounded w-1/2 animate-pulse"></div>
+                    <div class="h-4 bg-mm-surface-2 rounded w-3/4 animate-pulse"></div>
                 </div>
             </twig:block>
         </twig:Modal>

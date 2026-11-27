@@ -99,6 +99,7 @@ export default class extends Controller {
     #updateHiddenFields() {
         this.monthTarget.value = this.month;
         this.yearTarget.value = this.year;
+        this.formTarget.requestSubmit();
     }
     #openPickerDropdown() {
         this.dropdownOpen  = true;
@@ -122,12 +123,7 @@ export default class extends Controller {
             .querySelectorAll('button')
             .forEach(btn => {
                 const isActive  = (this.dropdownYear === this.year && btn.dataset.value == this.month);
-                if (isActive) {
-                    btn.classList.replace('text-white/25', 'text-white');
-                } else {
-                    btn.classList.remove('text-white')
-                    btn.classList.add('text-white/25')
-                }
+                btn.setAttribute('aria-current', isActive ? 'true' : 'false');
             });
     }
     #handleOutsideClick(event) {
@@ -143,5 +139,6 @@ export default class extends Controller {
         this.searchQueryTarget.value = "";
         this.searchQueryResetTarget.classList.add('hidden');
         this.searchQueryShortcutTarget.classList.remove('hidden');
+        this.formTarget.requestSubmit();
     }
 }

@@ -1,0 +1,12 @@
+{# Category cell of a grid row; click opens the shared category dropdown (ta-dropdown-manager). #}
+<button type="button" class="mm-cat-cell group" aria-haspopup="listbox" aria-expanded="false"
+        data-action="click->ta-dropdown-manager#toggle"
+        data-transaction-id="{{ transaction.id }}"
+        {% if splitTransaction is defined and splitTransaction %}data-split-transaction-id="{{ splitTransaction.id }}" data-split-first="{{ first ? 1 : 0 }}"{% endif %}>
+    <twig:Ui:CategoryChip
+        name="{{ category ? category.name : null }}"
+        group="{{ category and category.categoryGroup ? category.categoryGroup.name : null }}"
+        color="{{ category and category.categoryGroup ? category.categoryGroup.color : null }}"
+        class="flex-1 overflow-hidden" />
+    <svg class="w-2.5 h-2.5 shrink-0 text-mm-muted opacity-0 group-hover:opacity-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+</button>

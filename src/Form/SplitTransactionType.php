@@ -48,6 +48,14 @@ class SplitTransactionType extends AbstractType
             ])
         ;
 
+        // The hidden category field is unmapped: prefill it from the entity so existing parts show their category
+        $builder->addEventListener(FormEvents::POST_SET_DATA, function (FormEvent $event) {
+            $splitTransaction = $event->getData();
+            if ($splitTransaction instanceof SplitTransaction && $splitTransaction->getCategory()) {
+                $event->getForm()->get('category')->setData((string) $splitTransaction->getCategory()->getId());
+            }
+        });
+
         // Resolve the category ID → entity after submission
         $builder->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event) {
             $form = $event->getForm();

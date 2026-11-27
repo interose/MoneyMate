@@ -92,7 +92,7 @@ export default class extends BaseDropdownController {
     selectCategory(event) {
         const button = event.currentTarget;
         const categoryId = button.dataset.categoryId;
-        const categoryName = button.textContent.trim();
+        const categoryName = button.dataset.categoryName ?? button.textContent.trim();
 
         // Find the hidden field for the current row
         const rowIndex = this.currentButton?.dataset.rowIndex;
@@ -108,11 +108,8 @@ export default class extends BaseDropdownController {
             hiddenField.dispatchEvent(new Event('change', { bubbles: true }));
         }
 
-        // Update the label on the trigger button
-        const label = this.currentButton.querySelector("span");
-        if (label) {
-            label.textContent = categoryName;
-        }
+        // Update label and colour dot on the trigger button
+        this._setTriggerLabel(this.currentButton, categoryName, button.dataset.categoryColor);
 
         this.close();
     }
@@ -144,10 +141,28 @@ export default class extends BaseDropdownController {
             );
 
             if (catItem) {
-                const label = button.querySelector("span");
-                if (label) label.textContent = catItem.textContent.trim();
+                this._setTriggerLabel(button, catItem.dataset.categoryName ?? catItem.textContent.trim(), catItem.dataset.categoryColor);
             }
         });
+    }
+
+    // Update "Remaining" while typing, before the live component re-renders
+    recalc() {
+        if (this.component) {
+            this._updateDifferenceAmount();
+        }
+    }
+
+    _setTriggerLabel(trigger, name, color) {
+        const label = trigger.querySelector('[data-label]');
+        if (label) {
+            label.textContent = name;
+            label.classList.remove('text-mm-muted');
+        }
+        const dot = trigger.querySelector('[data-dot]');
+        if (dot && color) {
+            dot.style.background = color;
+        }
     }
 
     _updateDifferenceAmount() {
@@ -156,7 +171,7 @@ export default class extends BaseDropdownController {
         let differenceAmount = this.transactionAmountValue;
         for (const input of inputs) {
             const amount = parseFloat(input.value.replace(',', '.')) || 0;
-            differenceAmount -= amount * 100;
+            differenceAmount -= Math.round(amount * 100);
         }
 
         // Format and update the div directly
