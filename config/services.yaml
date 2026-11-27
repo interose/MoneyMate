@@ -31,3 +31,8 @@ services:
     App\Service\EncryptionService:
         arguments:
             $encryptionKey: '%env(APP_DB_ENCRYPTION_KEY)%'
+
+when@test:
+    services:
+        # Tests never reach the internet: every HttpClient request gets a 503
+        App\Tests\Support\NoNetworkResponseFactory: ~

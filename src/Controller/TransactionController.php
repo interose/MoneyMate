@@ -41,6 +41,7 @@ class TransactionController extends AbstractController
 
         $validSorts = ['valutaDate', 'category'];
         $sort = in_array($sort, $validSorts) ? $sort : 'valutaDate';
+        $sortDirection = 'desc' === strtolower($sortDirection) ? 'desc' : 'asc';
 
         $mainAccount = $settingsManager->get(SettingsManager::SETTING_MAIN_ACCOUNT);
         if ($mainAccount) {
@@ -72,14 +73,20 @@ class TransactionController extends AbstractController
     #[Route('/transaction/set-category', name: 'app_transaction_set_category', methods: ['POST'])]
     public function editCategory(TransactionRepository $transactionRepository, SplitTransactionRepository $splitTransactionRepository, EntityManagerInterface $entityManager, CategoryRepository $categoryRepository, Request $request): Response
     {
-        $transaction = $transactionRepository->findOneById($request->request->getInt('transactionId'));
-        $category = $categoryRepository->findOneById($request->request->getInt('categoryId'));
+        $transaction = $transactionRepository->find($request->request->getInt('transactionId'));
+        $category = $categoryRepository->find($request->request->getInt('categoryId'));
+        if (null === $transaction || null === $category) {
+            throw $this->createNotFoundException('Transaction or category not found.');
+        }
         $splitFirst = $request->request->getBoolean('splitFirst', false);
 
         $request->setRequestFormat(TurboBundle::STREAM_FORMAT);
 
         if ($request->request->has('splitTransactionId') && 0 !== $request->request->getInt('splitTransactionId')) {
-            $splitTransaction = $splitTransactionRepository->findOneById($request->request->getInt('splitTransactionId'));
+            $splitTransaction = $splitTransactionRepository->find($request->request->getInt('splitTransactionId'));
+            if (null === $splitTransaction || $splitTransaction->getTransaction() !== $transaction) {
+                throw $this->createNotFoundException('Split part not found.');
+            }
 
             $splitTransaction->setCategory($category);
             $entityManager->persist($transaction);

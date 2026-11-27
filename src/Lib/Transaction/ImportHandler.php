@@ -9,16 +9,17 @@ use Fhp\Model\StatementOfAccount\Transaction;
 
 class ImportHandler
 {
+    private ImportStats $stats;
+
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly CategoryEvaluator $categoryEvaluator,
-        private readonly ImportStats $stats,
     ) {
     }
 
     public function import(array $transactions, SubAccount $subAccount): ImportStats
     {
-        $this->stats->iTransactions = count($transactions);
+        $this->stats = new ImportStats(iTransactions: count($transactions));
 
         /** @var Transaction $transaction */
         foreach ($transactions as $transaction) {
