@@ -25,10 +25,6 @@ return [
     '@hotwired/turbo' => [
         'version' => '7.3.0',
     ],
-    '@fortawesome/fontawesome-free/css/all.min.css' => [
-        'version' => '6.6.0',
-        'type' => 'css',
-    ],
     'stimulus-use' => [
         'version' => '0.52.2',
     ],
@@ -49,9 +45,6 @@ return [
     ],
     '@symfony/ux-live-component' => [
         'path' => './vendor/symfony/ux-live-component/assets/dist/live_controller.js',
-    ],
-    'flowbite/dist/flowbite.turbo.min.js' => [
-        'version' => '2.5.2',
     ],
     'highcharts' => [
         'version' => '12.1.2',

@@ -1,9 +1,7 @@
 import './stimulus_bootstrap.js';
 import * as Turbo from '@hotwired/turbo';
-import 'flowbite/dist/flowbite.turbo.min.js';
 
 import './styles/app.css';
-import '@fortawesome/fontawesome-free/css/all.min.css';
 
 // following two event listeners are for handling form submissions within a turbo frame
 // see https://symfonycasts.com/screencast/turbo/server-frame-redirect

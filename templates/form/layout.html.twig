@@ -1,78 +1,52 @@
+{#
+    Default form theme (Graphite). Most forms render their fields by hand with the
+    mm-* classes; this theme covers form_row()/form_widget() without own classes.
+#}
 {% use 'form_div_layout.html.twig' %}
 
 {%- block form_row -%}
-    {%- set row_attr = row_attr|merge({class: row_attr.class|default(row_class|default('flex flex-col gap-[5px]') ~ (errors|length ? ' ' ~ ' field-error') )}) -%}
-
+    {%- set row_attr = row_attr|merge({class: row_attr.class|default(row_class|default('flex flex-col'))}) -%}
     {{- parent() -}}
 {%- endblock form_row -%}
 
 {%- block widget_attributes -%}
-    {%- set attr = attr|merge({class: attr.class|default(widget_class|default('bg-elevated border border-white/[.07] rounded-lg px-3 py-[9px] text-[13px] text-white font-sans outline-none focus:border-accent transition-colors w-full')) ~ (disabled ? ' ' ~ widget_disabled_class|default('border-gray-300 text-gray-500'))}) -%}
+    {%- set attr = attr|merge({class: attr.class|default(widget_class|default('mm-input h-[34px]')), 'aria-invalid': errors|default([])|length ? 'true' : 'false'}) -%}
     {{- parent() -}}
 {%- endblock widget_attributes -%}
 
 {%- block form_label -%}
-    {%- set label_attr = label_attr|merge({class: label_attr.class|default(label_class|default('text-[11.5px] font-medium text-white/40'))}) -%}
+    {%- set label_attr = label_attr|merge({class: label_attr.class|default(label_class|default('mm-label'))}) -%}
     {{- parent() -}}
 {%- endblock form_label -%}
 
 {%- block form_help -%}
-    {%- set help_attr = help_attr|merge({class: help_attr.class|default(help_class|default('mt-1 text-gray-600'))}) -%}
+    {%- set help_attr = help_attr|merge({class: help_attr.class|default(help_class|default('mm-help'))}) -%}
     {{- parent() -}}
 {%- endblock form_help -%}
 
 {%- block form_errors -%}
-    {%- if errors|length > 0 -%}
-        <span class="error-msg">
-          <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><circle cx="5.5" cy="5.5" r="4.5" stroke="currentColor" stroke-width="1.2"></circle><path d="M5.5 3.5v2.5M5.5 7.5v.3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"></path></svg>
-            {%- for error in errors -%}{{ error.message }}{% if not loop.last %} {% endif %}{%- endfor -%}
-        </span>
-    {%- endif -%}
+    {%- for error in errors -%}
+        <p class="mm-error">{{ error.message }}</p>
+    {%- endfor -%}
 {%- endblock form_errors -%}
 
 {%- block choice_widget_expanded -%}
-    {%- set attr = attr|merge({class: attr.class|default('mt-2')}) -%}
     <div {{ block('widget_container_attributes') }}>
         {%- for child in form %}
-            <div class="flex items-center">
+            <label class="flex items-center gap-2">
                 {{- form_widget(child) -}}
-                {{- form_label(child, null, {translation_domain: choice_translation_domain}) -}}
-            </div>
+                {{- child.vars.label|trans({}, choice_translation_domain) -}}
+            </label>
         {% endfor -%}
     </div>
 {%- endblock choice_widget_expanded -%}
 
-{%- block checkbox_row -%}
-    {%- set row_attr = row_attr|merge({class: row_attr.class|default(row_class|default('mb-6'))}) -%}
-    {%- set widget_attr = {} -%}
-    {%- if help -%}
-        {%- set widget_attr = {attr: {'aria-describedby': id ~ '_help'}} -%}
-    {%- endif -%}
-    <div{% with {attr: row_attr} %}{{ block('attributes') }}{% endwith %}>
-        {{- form_errors(form) -}}
-        <div class="inline-flex items-center">
-            {{- form_widget(form, widget_attr) -}}
-            {{- form_label(form) -}}
-        </div>
-        {{- form_help(form) -}}
-    </div>
-{%- endblock checkbox_row -%}
-
 {%- block checkbox_widget -%}
-    {%- set widget_class = widget_class|default('mr-2') -%}
+    {%- set widget_class = widget_class|default('m-0 accent-[rgb(var(--mm-accent))]') -%}
     {{- parent() -}}
 {%- endblock checkbox_widget -%}
 
 {%- block radio_widget -%}
-    {%- set widget_class = widget_class|default('mr-2') -%}
+    {%- set widget_class = widget_class|default('m-0 accent-[rgb(var(--mm-accent))]') -%}
     {{- parent() -}}
 {%- endblock radio_widget -%}
-
-{%- block form_row_render -%}
-    <div{% with {attr: row_attr} %}{{ block('attributes') }}{% endwith %}>
-        {{- form_label(form) -}}
-        {{- form_widget(form, widget_attr) -}}
-        {{- form_errors(form) -}}
-        {{- form_help(form) -}}
-    </div>
-{%- endblock form_row_render -%}

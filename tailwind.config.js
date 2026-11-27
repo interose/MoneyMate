@@ -1,34 +1,9 @@
-const plugin = require('tailwindcss/plugin');
-
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-    darkMode: 'class',
     content: [
-        "./vendor/tales-from-a-dev/flowbite-bundle/templates/**/*.html.twig",
         "./assets/**/*.js",
         "./templates/**/*.html.twig",
         "./src/Twig/Components/**/*.php",
-    ],
-    safelist: [
-        'bg-green/10',
-        'text-green',
-        'bg-teal-400/10',
-        'text-teal-400',
-        'bg-white/[.07]',
-        'text-white/50',
-        'bg-violet-400/10',
-        'text-violet-400',
-        'bg-pink/10',
-        'text-pink/70',
-        'bg-accent/10',
-        'text-accent/80',
-        'bg-accent',
-        'bg-orange-400/10',
-        'text-orange-400',
-        'bg-orange-400',
-        'bg-pink/10',
-        'text-pink',
-        'bg-pink',
     ],
     theme: {
         extend: {
@@ -58,18 +33,11 @@ module.exports = {
                     1: '#881177', 2: '#aa3355', 3: '#cc6666', 4: '#ee9944', 5: '#eedd00', 6: '#99dd55',
                     7: '#44dd88', 8: '#22ccbb', 9: '#00bbcc', 10: '#0099cc', 11: '#3366bb', 12: '#663399',
                 },
-                // Old names, mapped onto Graphite until every page is migrated (then remove)
-                bg:        'rgb(var(--mm-bg) / <alpha-value>)',
-                elevated:  'rgb(var(--mm-side) / <alpha-value>)',
-                card:      'rgb(var(--mm-surface) / <alpha-value>)',
-                accent:    'rgb(var(--mm-accent) / <alpha-value>)',
-                pink:      'rgb(var(--mm-danger) / <alpha-value>)',
-                green:     'rgb(var(--mm-income) / <alpha-value>)',
             },
             fontFamily: {
                 sans: ['Inter', 'sans-serif'],
                 mono: ['"JetBrains Mono"', 'monospace'],
-                // Graphite redesign
+                // Graphite names: ui for text, num for figures, dates and codes
                 ui:   ['Inter', 'sans-serif'],
                 num:  ['"JetBrains Mono"', 'monospace'],
             },
@@ -83,11 +51,5 @@ module.exports = {
             },
         },
     },
-    plugins: [
-        plugin(function({ addVariant }) {
-            addVariant('turbo-frame', 'turbo-frame[src] &');
-            addVariant('subaccounts-expanded', '.selected &');
-            addVariant('active', '.active &');
-        }),
-    ],
+    plugins: [],
 }
