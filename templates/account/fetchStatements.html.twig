@@ -1,0 +1,61 @@
+{#
+    Replaces the transaction grid while statements are fetched.
+    state: tan | done | error
+#}
+{% set account = subAccount.account %}
+{% set self_url = path('app_account_update_statements', {id: subAccount.id}) %}
+{% set back_url = path('app_transaction_index') %}
+
+<turbo-frame id="transaction-list">
+    <div class="flex justify-center items-start pt-[72px] pb-10 px-5">
+        <section class="w-[600px] max-w-full bg-mm-bg border border-mm-border rounded-xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,.25)]">
+            <div class="flex items-center gap-2.5 py-3 px-[18px] border-b border-mm-border text-xs text-mm-muted">
+                <span class="w-[22px] h-[22px] rounded-[5px] border border-mm-border bg-mm-surface-2 flex items-center justify-center font-num text-[9px] text-mm-text uppercase" aria-hidden="true">{{ account.name|slice(0, 2) }}</span>
+                <span>Fetching statements · <strong class="text-mm-text font-medium">{{ account.name }}{% if subAccount.description %} · {{ subAccount.description }}{% endif %}</strong></span>
+                <span class="ml-auto font-num">last {{ days }} days</span>
+            </div>
+
+            {% if state == 'tan' %}
+                {% include 'account/_tanChallenge.html.twig' with {resumeUrl: self_url, cancelUrl: back_url} %}
+
+            {% elseif state == 'done' %}
+                {% set uncategorized = stats.iNew - stats.iAssigned %}
+                <div class="flex gap-[18px] p-6" role="status">
+                    <div class="w-12 h-12 shrink-0 rounded-xl bg-mm-income/15 text-mm-income flex items-center justify-center">
+                        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+                    </div>
+                    <div class="flex-1 min-w-0 flex flex-col gap-2">
+                        <h2 class="text-base font-semibold">
+                            {% if stats.iNew == 0 %}No new transactions{% else %}{{ stats.iNew }} new {{ stats.iNew == 1 ? 'transaction' : 'transactions' }} imported{% endif %}
+                        </h2>
+                        <p class="text-mm-muted leading-normal">
+                            {% if stats.iNew > 0 %}
+                                {{ stats.iAssigned }} categorized by rules ·
+                                <span class="{{ uncategorized > 0 ? 'text-mm-warn' }}">{{ uncategorized }} uncategorized</span> ·
+                            {% endif %}
+                            {{ stats.iTransactions }} received from the bank
+                        </p>
+                        <div class="flex gap-2 mt-2">
+                            <twig:Ui:Button href="{{ back_url }}" data-turbo-frame="_top">Show transactions</twig:Ui:Button>
+                        </div>
+                    </div>
+                </div>
+
+            {% else %}
+                <div class="flex gap-[18px] p-6" role="alert">
+                    <div class="w-12 h-12 shrink-0 rounded-xl bg-mm-danger/15 text-mm-danger flex items-center justify-center">
+                        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>
+                    </div>
+                    <div class="flex-1 min-w-0 flex flex-col gap-2">
+                        <h2 class="text-base font-semibold">Fetching statements failed</h2>
+                        <p class="text-mm-muted leading-normal break-words">{{ message }}</p>
+                        <div class="flex gap-2 mt-2">
+                            <twig:Ui:Button href="{{ self_url }}">Try again</twig:Ui:Button>
+                            <twig:Ui:Button variant="ghost" href="{{ back_url }}" data-turbo-frame="_top">Back to transactions</twig:Ui:Button>
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        </section>
+    </div>
+</turbo-frame>

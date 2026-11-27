@@ -275,3 +275,13 @@ col.c-amount   { width: 130px; }
     .mm-switch input:checked + span::before { @apply translate-x-3; }
     .mm-switch input:focus-visible + span { box-shadow: 0 0 0 2px rgb(var(--mm-accent) / .4); }
 }
+
+/* Thin progress bar while the transaction frame loads (e.g. fetching statements) */
+.mm-grid-wrap { position: relative; }
+.mm-grid-wrap:has(> turbo-frame[busy])::before {
+    content: ''; position: sticky; top: 0; left: 0; z-index: 30; display: block; height: 2px; margin-bottom: -2px;
+    background: linear-gradient(90deg, transparent, rgb(var(--mm-accent)), transparent);
+    background-size: 40% 100%; background-repeat: no-repeat;
+    animation: mm-progress 1.1s linear infinite;
+}
+@keyframes mm-progress { from { background-position: -40% 0; } to { background-position: 140% 0; } }

@@ -3,6 +3,8 @@
 namespace App\Lib\FinTs;
 
 use App\Entity\Account;
+use App\Entity\SubAccount;
+use App\Repository\SubAccountRepository;
 use App\Service\EncryptionService;
 use Fhp\Action\GetDepotAufstellung;
 use Fhp\Action\GetSEPAAccounts;
@@ -29,6 +31,7 @@ final class FinTsSymfonyAdapter
         private readonly EncryptionService $encryptionService,
         private readonly ParameterBagInterface $parameterBag,
         private readonly RequestStack $requestStack,
+        private readonly SubAccountRepository $subAccountRepository,
     ) {
     }
 
@@ -52,17 +55,19 @@ final class FinTsSymfonyAdapter
      *
      * @throws TanRequiredException
      */
-    public function getStatementsOfAccount(Account $account, \DateTime $from, \DateTime $to): array
+    public function getStatementsOfAccount(SubAccount $subAccount, \DateTime $from, \DateTime $to): array
     {
+        $account = $subAccount->getAccount();
         $this->clearPendingState($account);
 
         $finTs = $this->buildFints($account);
         $this->login($finTs, $account, FinTsOperation::StatementsOfAccount, [
+            'subAccountId' => $subAccount->getId(),
             'from' => $from->format('c'),
             'to' => $to->format('c'),
         ]);
 
-        return $this->fetchStatementsOfAccount($finTs, $account, $from, $to);
+        return $this->fetchStatementsOfAccount($finTs, $subAccount, $from, $to);
     }
 
     /**
@@ -70,14 +75,17 @@ final class FinTsSymfonyAdapter
      *
      * @throws TanRequiredException
      */
-    public function getStatementsOfHolding(Account $account): array
+    public function getStatementsOfHolding(SubAccount $subAccount): array
     {
+        $account = $subAccount->getAccount();
         $this->clearPendingState($account);
 
         $finTs = $this->buildFints($account);
-        $this->login($finTs, $account, FinTsOperation::StatementsOfHolding, []);
+        $this->login($finTs, $account, FinTsOperation::StatementsOfHolding, [
+            'subAccountId' => $subAccount->getId(),
+        ]);
 
-        return $this->fetchStatementsOfHolding($finTs, $account);
+        return $this->fetchStatementsOfHolding($finTs, $subAccount);
     }
 
 
@@ -159,14 +167,14 @@ final class FinTsSymfonyAdapter
                     ? $this->flattenStatementOfAccount($action)
                     : $this->fetchStatementsOfAccount(
                         $finTs,
-                        $account,
+                        $this->resolveSubAccount($account, $opState),
                         new \DateTime($opState->operationArgs['from']),
                         new \DateTime($opState->operationArgs['to']),
                     ),
 
                 FinTsOperation::StatementsOfHolding => $action instanceof GetDepotAufstellung
                     ? $this->flattenStatementOfHolding($action)
-                    : $this->fetchStatementsOfHolding($finTs, $account),
+                    : $this->fetchStatementsOfHolding($finTs, $this->resolveSubAccount($account, $opState)),
             };
         } catch (TanRequiredException) {
             return false;
@@ -237,13 +245,15 @@ final class FinTsSymfonyAdapter
      *
      * @throws TanRequiredException
      */
-    private function fetchStatementsOfAccount(FinTs $finTs, Account $account, \DateTime $from, \DateTime $to): array
+    private function fetchStatementsOfAccount(FinTs $finTs, SubAccount $subAccount, \DateTime $from, \DateTime $to): array
     {
-        $action = GetStatementOfAccount::create($account->getSEPAAcount($this->encryptionService), $from, $to);
+        $account = $subAccount->getAccount();
+        $action = GetStatementOfAccount::create($subAccount->getSEPAAcount(), $from, $to);
         $finTs->execute($action);
 
         if ($action->needsTan()) {
             $this->preserveState($account, $finTs, $action, FinTsOperation::StatementsOfAccount, [
+                'subAccountId' => $subAccount->getId(),
                 'from' => $from->format('c'),
                 'to' => $to->format('c'),
             ]);
@@ -258,13 +268,16 @@ final class FinTsSymfonyAdapter
      *
      * @throws TanRequiredException
      */
-    private function fetchStatementsOfHolding(FinTs $finTs, Account $account): array
+    private function fetchStatementsOfHolding(FinTs $finTs, SubAccount $subAccount): array
     {
-        $action = GetDepotAufstellung::create($account->getSEPAAcount($this->encryptionService));
+        $account = $subAccount->getAccount();
+        $action = GetDepotAufstellung::create($subAccount->getSEPAAcount());
         $finTs->execute($action);
 
         if ($action->needsTan()) {
-            $this->preserveState($account, $finTs, $action, FinTsOperation::StatementsOfHolding, []);
+            $this->preserveState($account, $finTs, $action, FinTsOperation::StatementsOfHolding, [
+                'subAccountId' => $subAccount->getId(),
+            ]);
             throw new TanRequiredException($this->buildChallenge($finTs, $action));
         }
 
@@ -291,6 +304,20 @@ final class FinTsSymfonyAdapter
     private function flattenStatementOfHolding(GetDepotAufstellung $action): array
     {
         return $action->getStatement()->getHoldings();
+    }
+
+    /**
+     * Finds the sub-account a pending statement operation was started for.
+     */
+    private function resolveSubAccount(Account $account, FinTsPendingOperation $opState): SubAccount
+    {
+        $subAccount = $this->subAccountRepository->find($opState->operationArgs['subAccountId'] ?? 0);
+
+        if (!$subAccount instanceof SubAccount || $subAccount->getAccount()?->getId() !== $account->getId()) {
+            throw new \LogicException('Pending FinTS operation refers to an unknown sub-account.');
+        }
+
+        return $subAccount;
     }
 
     private function buildChallenge(FinTs $finTs, BaseAction $action): FinTsTanChallenge

@@ -83,7 +83,7 @@ class ImportHandler
         $obj
             ->setBookingDate($transaction->getBookingDate())
             ->setValutaDate($transaction->getValutaDate())
-            ->setAmount(intval($transaction->getAmount() * 100))
+            ->setAmount((int) round($transaction->getAmount() * 100))
             ->setCreditDebit($transaction->getCreditDebit())
             ->setBookingText($transaction->getBookingText())
             ->setDescription($desc[count($desc) - 1])

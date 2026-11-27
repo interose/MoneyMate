@@ -1,16 +1,57 @@
-<div
-    data-controller="account-tan-poll"
-    data-account-tan-poll-url-value="{{ path('app_account_tan_poll', {id: account.id}) }}"
-    data-account-tan-poll-allows-automated-polling-value="{{ challenge.allowsAutomatedPolling ? '1' : '' }}"
-    data-account-tan-poll-first-delay-value="{{ challenge.firstDecoupledCheckDelaySeconds }}"
-    data-account-tan-poll-periodic-delay-value="{{ challenge.periodicDecoupledCheckDelaySeconds }}"
-    data-account-tan-poll-max-checks-value="{{ challenge.maxDecoupledChecks }}"
->
-    <p>{{ challenge.message|nl2br }}</p>
-    {% if challenge.tanMediumName %}<p>TAN medium: {{ challenge.tanMediumName }}</p>{% endif %}
+{#
+    Body of the TAN box. Polls app_account_tan_poll until the bank confirms.
+    Expects: account, challenge (FinTsTanChallenge).
+    Optional: resumeUrl (loaded into the surrounding turbo-frame once confirmed,
+              otherwise the page reloads), cancelUrl.
+#}
+{% set cancel_link %}
+    {% if cancelUrl is defined and cancelUrl %}
+        <twig:Ui:Button variant="ghost" href="{{ cancelUrl }}" data-turbo-frame="_top">Cancel fetch</twig:Ui:Button>
+    {% endif %}
+{% endset %}
 
-    <p data-account-tan-poll-target="status">Waiting for confirmation on your phone…</p>
-    <button type="button" hidden data-action="account-tan-poll#manualCheck" data-account-tan-poll-target="manualButton">
-        I've confirmed — check now
-    </button>
-</div>
+{% if challenge.isDecoupled %}
+    <div class="flex gap-[18px] p-6"
+         data-controller="account-tan-poll"
+         data-account-tan-poll-url-value="{{ path('app_account_tan_poll', {id: account.id}) }}"
+         data-account-tan-poll-resume-url-value="{{ resumeUrl ?? '' }}"
+         data-account-tan-poll-allows-automated-polling-value="{{ challenge.allowsAutomatedPolling ? '1' : '' }}"
+         data-account-tan-poll-first-delay-value="{{ challenge.firstDecoupledCheckDelaySeconds ?? 5 }}"
+         data-account-tan-poll-periodic-delay-value="{{ challenge.periodicDecoupledCheckDelaySeconds ?? 3 }}"
+         data-account-tan-poll-max-checks-value="{{ challenge.maxDecoupledChecks ?? 60 }}"
+    >
+        <div class="w-12 h-12 shrink-0 rounded-xl bg-mm-accent/15 text-mm-accent flex items-center justify-center">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/><path d="m9.5 10.5 2 2 3.5-4"/></svg>
+        </div>
+        <div class="flex-1 min-w-0 flex flex-col gap-2">
+            <h2 class="text-base font-semibold">Confirm in your banking app</h2>
+            <p class="text-mm-muted leading-normal">
+                {{ account.name }} needs a confirmation before it releases new statements.
+                {% if challenge.tanMediumName %}Open your banking app on <strong class="text-mm-text font-medium">{{ challenge.tanMediumName }}</strong> and approve the request.{% else %}Open your banking app and approve the request.{% endif %}
+            </p>
+            {% include 'account/_bankMessage.html.twig' %}
+            <span class="flex items-center gap-2 text-xs text-mm-accent" data-account-tan-poll-target="status" role="status" aria-live="polite">
+                <span class="w-2 h-2 rounded-full bg-mm-accent shadow-[0_0_0_4px_rgb(var(--mm-accent)/.15)] animate-pulse"></span>
+                <span data-account-tan-poll-target="statusText">Waiting for confirmation…</span>
+            </span>
+            <div class="flex gap-2 mt-2">
+                <twig:Ui:Button data-action="account-tan-poll#manualCheck" data-account-tan-poll-target="manualButton">I have confirmed</twig:Ui:Button>
+                {{ cancel_link }}
+            </div>
+        </div>
+    </div>
+{% else %}
+    <div class="flex gap-[18px] p-6">
+        <div class="w-12 h-12 shrink-0 rounded-xl bg-mm-warn/15 text-mm-warn flex items-center justify-center">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>
+        </div>
+        <div class="flex-1 min-w-0 flex flex-col gap-2">
+            <h2 class="text-base font-semibold">TAN entry isn't supported yet</h2>
+            <p class="text-mm-muted leading-normal">
+                {{ account.name }} asks for a TAN to be typed in. MoneyMate only handles app confirmations (decoupled TAN modes) so far. Choose an app-based TAN mode for this connection under Accounts.
+            </p>
+            {% include 'account/_bankMessage.html.twig' %}
+            <div class="flex gap-2 mt-2">{{ cancel_link }}</div>
+        </div>
+    </div>
+{% endif %}

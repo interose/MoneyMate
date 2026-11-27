@@ -3,9 +3,14 @@
 namespace App\Controller;
 
 use App\Entity\Account;
+use App\Entity\SubAccount;
+use App\Lib\FinTs\FinTsOperation;
 use App\Lib\FinTs\FinTsSymfonyAdapter;
+use App\Lib\FinTs\TanRequiredException;
+use App\Lib\Transaction\ImportHandler;
 use Fhp\CurlException;
 use Fhp\Protocol\ServerException;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -13,61 +18,51 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/account')]
 class AccountController extends AbstractController
 {
-    #[Route('/{id}/update-statements', name: 'app_account_update_statements')]
-    public function updateAccountStatements(): Response
-    {
-        return $this->redirectToRoute('app_transaction_index', [], Response::HTTP_SEE_OTHER);
+    private const STATEMENT_DAYS = 90;
+
+    /**
+     * Rendered into the transaction-list frame: either the TAN box, the import
+     * result or an error. After a resolved TAN the poll controller loads this
+     * route again, which then picks up the stored result.
+     */
+    #[Route('/{id}/update-statements', name: 'app_account_update_statements', methods: ['GET', 'POST'])]
+    public function updateAccountStatements(
+        SubAccount $subAccount,
+        FinTsSymfonyAdapter $finTsAdapter,
+        ImportHandler $importHandler,
+        LoggerInterface $logger,
+    ): Response {
+        $account = $subAccount->getAccount();
+        $view = ['subAccount' => $subAccount, 'days' => self::STATEMENT_DAYS];
+
+        try {
+            $transactions = $finTsAdapter->consumeResult($account, FinTsOperation::StatementsOfAccount)
+                ?? $finTsAdapter->getStatementsOfAccount(
+                    $subAccount,
+                    new \DateTime(sprintf('-%d days', self::STATEMENT_DAYS)),
+                    new \DateTime(),
+                );
+        } catch (TanRequiredException $e) {
+            return $this->render('account/fetchStatements.html.twig', $view + [
+                'state' => 'tan',
+                'challenge' => $e->getChallenge(),
+            ]);
+        } catch (\Throwable $e) {
+            $logger->error('Fetching statements failed: {message}', ['message' => $e->getMessage(), 'exception' => $e]);
+
+            return $this->render('account/fetchStatements.html.twig', $view + [
+                'state' => 'error',
+                'message' => $e->getMessage(),
+            ]);
+        }
+
+        $stats = $importHandler->import($transactions, $subAccount);
+
+        return $this->render('account/fetchStatements.html.twig', $view + [
+            'state' => 'done',
+            'stats' => $stats,
+        ]);
     }
-//    #[Route('/{id}/update-statements', name: 'app_account_update_statements')]
-//    public function updateAccountStatements(
-//        SubAccount $subAccount,
-//        Wrapper $finTsWrapper,
-//        Request $request,
-//        ImportHandler $importHandler,
-//        CurrentBalanceRepository $currentBalanceRepository,
-//    ): Response {
-//        try {
-//            $to = new \DateTime();
-//            $from = new \DateTime();
-//            $from->modify(sprintf('- %d days', 90));
-//
-//            $transactions = $finTsWrapper->getStatements(
-//                $subAccount->getAccount(),
-//                $subAccount->getSEPAAcount(),
-//                $from,
-//                $to,
-//                $request->query->get('action')
-//            );
-//
-//////            $currentBalance = $finTsWrapper->getBalance(
-//////                $subAccount->getAccount(),
-//////                $subAccount->getSEPAAcount(),
-//////            );
-//        } catch (TanRequiredException $e) {
-//            return $this->render('account/confirmTanMedia.html.twig', [
-//                'action' => Action::CheckDecoupled->value,
-//                'subAccount' => $subAccount,
-//                'message' => $e->getMessage(),
-//            ]);
-//        } catch (\Exception $e) {
-//            $this->addFlash('error_static', $e->getMessage());
-//
-//            return $this->redirectToRoute('app_transaction_index', [], Response::HTTP_SEE_OTHER);
-//        }
-//
-//////        $currentBalanceRepository->updateBalance($subAccount, $currentBalance);
-//
-//        if (0 === count($transactions)) {
-//            $this->addFlash('error_static', 'No transactions found.');
-//
-//            return $this->redirectToRoute('app_transaction_index', [], Response::HTTP_SEE_OTHER);
-//        }
-//
-//        $stats = $importHandler->import($transactions, $subAccount);
-//        $this->addFlash('success_static', sprintf('Overall = %d<br>New = %d<br>Assigned = %d', $stats->iTransactions, $stats->iNew, $stats->iAssigned));
-//
-//        return $this->redirectToRoute('app_transaction_index', [], Response::HTTP_SEE_OTHER);
-//    }
 
     #[Route('/tan-poll/{id}', name: 'app_account_tan_poll', methods: ['POST', 'GET'])]
     public function tanPoll(Account $account, FinTsSymfonyAdapter $finTsAdapter): Response
@@ -75,11 +70,12 @@ class AccountController extends AbstractController
         try {
             $resolved = $finTsAdapter->checkPending($account);
         } catch (\LogicException) {
-            return new Response(status: 200);
-        } catch (CurlException $e) {
-        } catch (ServerException $e) {
+            // Nothing pending (any more): let the caller continue.
+            return new Response(status: Response::HTTP_OK);
+        } catch (CurlException|ServerException) {
+            return new Response(status: Response::HTTP_BAD_GATEWAY);
         }
 
-        return new Response(status: $resolved ? 200 : 202);
+        return new Response(status: $resolved ? Response::HTTP_OK : Response::HTTP_ACCEPTED);
     }
 }
