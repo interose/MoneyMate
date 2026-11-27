@@ -1,70 +1,132 @@
 {% extends 'base.html.twig' %}
 
-{% block main_css_class %}p-8{% endblock %}
+{% block title %}Settings{% endblock %}
+
+{% macro section(title, text, link = null) %}
+    <div class="flex flex-col gap-1 pt-1">
+        <h2 class="text-sm font-semibold">{{ title }}</h2>
+        {% if text %}<p class="text-[12.5px] text-mm-muted leading-normal">{{ text }}</p>{% endif %}
+        {% if link %}{{ link|raw }}{% endif %}
+    </div>
+{% endmacro %}
+
+{% macro field(field, help = null, wide = false, mono = false, placeholder = null) %}
+    {% set invalid = field.vars.errors|length > 0 %}
+    <div class="{{ wide ? 'col-span-2' }}">
+        <label class="mm-label" for="{{ field.vars.id }}">{{ field.vars.label }}</label>
+        {{ form_widget(field, {attr: {class: 'mm-input h-[34px]' ~ (mono ? ' font-num text-[12.5px]'), 'aria-invalid': invalid ? 'true' : 'false'}|merge(placeholder ? {placeholder: placeholder} : {})|merge(field.vars.attr)}) }}
+        {% for error in field.vars.errors %}<p class="mm-error">{{ error.message }}</p>{% endfor %}
+        {% if help and not invalid %}<p class="mm-help">{{ help }}</p>{% endif %}
+    </div>
+{% endmacro %}
 
 {% block body %}
-    <header class="flex justify-between items-center mb-8">
-        <div>
-            <h1 class="text-3xl font-black text-slate-800 dark:text-white tracking-tight">App Settings</h1>
-            <p class="text-slate-500 font-medium">Configure your workspace preferences</p>
+    {% import _self as ui %}
+    {% set theme_pref = app.request.cookies.get('mm_theme', 'dark') %}
+    {% set enabled = form.boerseAccountEnabled %}
+
+    <twig:Ui:PageHeader title="Settings" />
+
+    <div class="flex-1 min-h-0 overflow-y-auto px-5 py-7">
+        <div class="flex flex-col gap-7 max-w-[1072px]">
+
+            {# Main account #}
+            <section class="grid grid-cols-[280px_minmax(0,760px)] gap-8">
+                {{ ui.section('Main account', 'Transactions and Overview read from this account. It is set in Accounts.') }}
+                <div class="bg-mm-surface border border-mm-border rounded-lg py-3.5 px-4 flex items-center gap-3.5">
+                    {% if mainAccount %}
+                        <span class="w-[38px] h-[38px] shrink-0 rounded-lg border border-mm-border bg-mm-surface-2 flex items-center justify-center font-num text-[11px] uppercase text-mm-muted" aria-hidden="true">{{ mainAccount.account.name|slice(0, 2) }}</span>
+                        <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+                            <span class="flex items-center gap-2 font-semibold truncate">
+                                {{ mainAccount.account.name }}{% if mainAccount.description %} · {{ mainAccount.description }}{% endif %}
+                                <span class="inline-flex items-center gap-1 text-[11.5px] font-semibold text-mm-accent">
+                                    <svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>Main
+                                </span>
+                            </span>
+                            <span class="font-num text-[11.5px] text-mm-muted">{{ mainAccount.iban|split('', 4)|join(' ') }}</span>
+                        </div>
+                        {% if mainAccount.currentBalance %}
+                            <span class="font-num text-[13px] mr-2">{{ mainAccount.currentBalance.balance|money }}</span>
+                        {% endif %}
+                    {% else %}
+                        <span class="flex-1 text-mm-muted">No main account selected yet.</span>
+                    {% endif %}
+                    <twig:Ui:Button variant="secondary" size="sm" href="{{ path('app_settings_account_index') }}">Change in Accounts →</twig:Ui:Button>
+                </div>
+            </section>
+
+            {# Appearance #}
+            <section class="grid grid-cols-[280px_minmax(0,760px)] gap-8">
+                {{ ui.section('Appearance', 'Saved immediately for this browser.') }}
+                <div class="bg-mm-surface border border-mm-border rounded-lg py-3.5 px-4 flex items-center gap-4">
+                    <span class="flex-1 flex flex-col gap-0.5">
+                        <span class="font-medium">Theme</span>
+                        <span class="text-xs text-mm-muted">System follows the macOS setting</span>
+                    </span>
+                    {% set themes = {
+                        dark: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
+                        light: 'M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+                        system: 'M3 5h18v11H3zM8 20h8M12 16v4',
+                    } %}
+                    <div role="radiogroup" aria-label="Theme" data-controller="theme" class="flex border border-mm-border rounded-md overflow-hidden">
+                        {% for key, icon in themes %}
+                            <button type="button" role="radio" aria-checked="{{ theme_pref == key ? 'true' : 'false' }}"
+                                    data-action="theme#set" data-theme-value-param="{{ key }}" data-theme-target="option"
+                                    class="h-[30px] px-3.5 flex items-center gap-1.5 text-[12.5px] text-mm-muted hover:text-mm-text aria-checked:bg-mm-accent/15 aria-checked:text-mm-accent aria-checked:font-semibold">
+                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="{{ icon }}"/></svg>
+                                {{ key|capitalize }}
+                            </button>
+                        {% endfor %}
+                    </div>
+                </div>
+            </section>
+
+            {# Stock Champions #}
+            <section class="grid grid-cols-[280px_minmax(0,760px)] gap-8">
+                {{ ui.section('Stock Champions', 'Imports the Champions list from Börsenverlag. Needs a valid Börsenverlag subscription.', '<a href="https://www.boersenverlag.de/" target="_blank" rel="noopener" class="text-[12.5px] text-mm-accent hover:underline">boersenverlag.de ↗</a>') }}
+
+                {{ form_start(form, {attr: {class: 'bg-mm-surface border border-mm-border rounded-lg overflow-hidden', 'data-controller': 'settings-stock'}}) }}
+                    <label class="flex items-center gap-3.5 py-3.5 px-4 border-b border-mm-border cursor-pointer" for="{{ enabled.vars.id }}">
+                        <span class="flex-1 flex flex-col gap-0.5">
+                            <span class="font-medium">Enable Stock Champions</span>
+                            <span class="text-xs text-mm-muted">Shows the menu entry and allows imports</span>
+                        </span>
+                        <span class="mm-switch">
+                            {{ form_widget(enabled, {attr: {role: 'switch', 'data-action': 'settings-stock#toggle', 'data-settings-stock-target': 'switch'}}) }}<span></span>
+                        </span>
+                    </label>
+
+                    <div class="p-4 grid grid-cols-2 gap-x-5 gap-y-4 transition-opacity" data-settings-stock-target="fields">
+                        {{ ui.field(form.boersePublisherUser) }}
+                        {{ ui.field(form.boersePublisherPw, hasPassword ? 'Stored encrypted · leave empty to keep' : 'Stored encrypted', false, false, hasPassword ? 'Unchanged' : null) }}
+                        {{ ui.field(form.boerseDividendUrl, 'Copy the download link of the Champions list from your Börsenverlag account', true, true) }}
+                    </div>
+
+                    <div class="flex items-center gap-2.5 py-3 px-4 border-t border-mm-border bg-mm-surface-2">
+                        <span class="flex items-center gap-1.5 text-xs text-mm-muted">
+                            {% if lastImport %}
+                                <span class="w-1.5 h-1.5 rounded-full bg-mm-income"></span>
+                                Last import {{ lastImport|date('d.m.Y, H:i') }} · {{ stockCount }} stocks
+                            {% else %}
+                                <span class="w-1.5 h-1.5 rounded-full bg-mm-border-strong"></span>
+                                No import yet
+                            {% endif %}
+                        </span>
+                        {% if enabled.vars.data and form.boerseDividendUrl.vars.value %}
+                            <twig:Ui:Button variant="secondary" class="ml-auto" href="{{ path('app_stock_update', {from: 'settings'}) }}" data-turbo-prefetch="false">Test &amp; import now</twig:Ui:Button>
+                            <twig:Ui:Button type="submit">Save</twig:Ui:Button>
+                        {% else %}
+                            <twig:Ui:Button type="submit" class="ml-auto">Save</twig:Ui:Button>
+                        {% endif %}
+                    </div>
+                {{ form_end(form) }}
+            </section>
+
+            {# About #}
+            <section class="grid grid-cols-[280px_minmax(0,760px)] gap-8">
+                {{ ui.section('About', null) }}
+                <p class="pt-1 font-num text-xs text-mm-muted">MoneyMate · {{ app.environment }} · Symfony {{ symfonyVersion }} · PHP {{ constant('PHP_VERSION') }}</p>
+            </section>
         </div>
-    </header>
-
-    <div class="grid grid-cols-8 gap-4 px-4 pt-6 dark:bg-gray-900">
-        <twig:Card grid="col-span-8 xl:col-start-2 xl:col-end-8">
-            <div class="mb-8 border-b">
-                <h3 class="mb-4 font-medium leading-tight">Generic Application Settings</h3>
-                <div class="mb-8">
-                    <p class="text-sm text-gray-400 dark:text-gray-400 bg-white dark:bg-gray-900 px-2">Main Account</p>
-                    <p class=" px-2">{% if settings.mainAccount is defined and settings.mainAccount is not null %}{{ settings.mainAccount.description ?? '<i>no description</i>'}} - ({{ settings.mainAccount.accountNumber }}){% endif %}</p>
-                </div>
-            </div>
-
-            <div class="mb-8">
-                <h3 class="mb-4 font-medium leading-tight">Account "Boersenverlag"</h3>
-                <p class="text-xs text-gray-500 dark:text-gray-400 inline-flex items-center mb-4">
-                    <svg class="size-4 me-1.5" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 24 24">
-                        <path fill-rule="evenodd" d="M2 12C2 6.477 6.477 2 12 2s10 4.477 10 10-4.477 10-10 10S2 17.523 2 12Zm9.008-3.018a1.502 1.502 0 0 1 2.522 1.159v.024a1.44 1.44 0 0 1-1.493 1.418 1 1 0 0 0-1.037.999V14a1 1 0 1 0 2 0v-.539a3.44 3.44 0 0 0 2.529-3.256 3.502 3.502 0 0 0-7-.255 1 1 0 0 0 2 .076c.014-.398.187-.774.48-1.044Zm.982 7.026a1 1 0 1 0 0 2H12a1 1 0 1 0 0-2h-.01Z" clip-rule="evenodd"></path>
-                    </svg>
-                    Currently, only the import of the Champions list is supported. To use this service, a valid account with <a class="underline underline-offset-4" href="https://www.boersenverlag.de/" target="_blank">"Börsenverlag"</a> is required.
-                </p>
-                <div class="grid grid-cols-3 gap-4">
-                    <div>
-                        <div class="mb-3">
-                            <p class="text-sm text-gray-400 dark:text-gray-400 bg-white dark:bg-gray-900 px-2">Enabled</p>
-                            <p class=" px-2">{% if settings.boerseAccountEnabled is defined and settings.boerseAccountEnabled == true %}<i class="fa-solid fa-circle-check text-green-700"></i>{% else %}<i class="fa-solid fa-circle-xmark text-red-800"></i>{% endif %}</p>
-                        </div>
-                    </div>
-                    <div>
-                        <div class="mb-3">
-                            <p class="text-sm text-gray-400 dark:text-gray-400 bg-white dark:bg-gray-900 px-2">User</p>
-                            <p class=" px-2">{% if settings.boersePublisherUser is defined and settings.boersePublisherUser is not empty  %}{{ settings.boersePublisherUser }}{% else %}<i>not set</i>{% endif %}</p>
-                        </div>
-                    </div>
-                    <div>
-                        <div class="mb-3">
-                            <p class="text-sm text-gray-400 dark:text-gray-400 bg-white dark:bg-gray-900 px-2">Password</p>
-                            <p class=" px-2">{% if settings.boersePublisherPw is defined and settings.boersePublisherPw is not empty  %}<i class="fa-solid fa-ellipsis"></i>{% else %}<i>not set</i>{% endif %}</p>
-                        </div>
-                    </div>
-
-                    <div class="col-span-3">
-                        <div class="mb-3">
-                            <p class="text-sm text-gray-400 dark:text-gray-400 bg-white dark:bg-gray-900 px-2">Champion CSV URL</p>
-                            <p class=" px-2">{% if settings.boerseDividendUrl is defined and settings.boerseDividendUrl is not empty  %}{{ settings.boerseDividendUrl }}{% else %}<i>not set</i>{% endif %}</p>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-
-            <div class="flex justify-end">
-                <a
-                    href="{{ path('app_settings_global_edit') }}"
-                    class="text-white bg-[#112D4E]  hover:bg-[#112D4E]/90 dark:bg-blue-600 dark:hover:bg-blue-700 focus:outline-none font-medium rounded-lg text-sm px-5 py-2 text-center mt-4 inline-flex items-center">
-                    <i class="fa-solid fa-pen me-2.5"></i>Edit
-                </a>
-            </div>
-        </twig:Card>
     </div>
 {% endblock %}
