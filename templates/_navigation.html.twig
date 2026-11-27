@@ -13,11 +13,12 @@
 } %}
 {% set main_nav = [
     {group: 'Money', items: [
+        {label: 'Overview', route: 'app_dashboard', match: ['app_dashboard'], icon: icons.overview},
         {label: 'Transactions', route: 'app_transaction_index', match: ['app_transaction', 'app_account_'], icon: icons.transactions},
         {label: 'Stock Champions', route: 'app_stock_index', match: ['app_stock'], icon: icons.stock, hidden: not stock_enabled()},
     ]},
     {group: 'Administration', items: [
-        {label: 'Categories', route: 'app_settings_categorygroup_index', match: ['app_settings_categorygroup', 'app_settings_category_'], icon: icons.categories},
+        {label: 'Categories', route: 'app_settings_category_index', match: ['app_settings_categorygroup', 'app_settings_category_'], icon: icons.categories},
         {label: 'Rules', route: 'app_settings_rule_index', match: ['app_settings_rule'], icon: icons.rules},
         {label: 'Accounts', route: 'app_settings_account_index', match: ['app_settings_account', 'app_settings_subaccount'], icon: icons.accounts},
         {label: 'Settings', route: 'app_settings_global_index', match: ['app_settings_global'], icon: icons.settings},
@@ -28,7 +29,7 @@
 {% set main_account = get_main_account() %}
 
 <nav aria-label="Main" class="w-[232px] h-screen shrink-0 flex flex-col px-3 py-[18px] bg-mm-side border-r border-mm-border">
-    <a href="{{ path('app_transaction_index') }}" class="block px-2 pb-[22px]">
+    <a href="{{ path('app_dashboard') }}" class="block px-2 pb-[22px]">
         <img src="{{ asset('images/logo_dark.png') }}" alt="MoneyMate" width="141" height="32" class="logo-dark">
         <img src="{{ asset('images/logo_light.png') }}" alt="MoneyMate" width="141" height="32" class="logo-light">
     </a>
@@ -54,7 +55,7 @@
     {% if main_account %}
         <a href="{{ path('app_settings_account_index') }}" class="mt-auto flex flex-col gap-1 p-3 rounded-lg border border-mm-border bg-mm-surface hover:border-mm-border-strong transition-colors">
             <span class="text-[11px] text-mm-muted">Main account</span>
-            <span class="font-semibold truncate">{{ main_account.account.name }} · {{ main_account.description }}</span>
+            <span class="font-semibold truncate">{{ main_account.account.name }}{% if main_account.description %} · {{ main_account.description }}{% endif %}</span>
             <span class="font-num text-[15px] font-medium">{{ main_account.currentBalance ? main_account.currentBalance.balance|money : '—' }}</span>
         </a>
     {% else %}

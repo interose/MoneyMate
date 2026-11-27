@@ -1,34 +1,148 @@
 {% extends 'base.html.twig' %}
 
-{% block body %}
-    <div class="flex flex-row bg-white border-b border-gray-200 dark:bg-gray-800 dark:border-gray-700">
-        <div class="flex-1"></div>
+{% block title %}Overview{% endblock %}
 
-        {% set mainAccountId = get_main_account_id() %}
-        {% if mainAccountId != 0 %}
-            <div class="p-2 flex items-center text-xs font-medium text-center text-gray-600">
-                {{ get_current_balance(mainAccountId)|format_currency('EUR') }}
-            </div>
-            <div class="p-2 flex items-center text-xs font-medium text-center text-gray-600">
-                <a href="{{ path('app_account_update_statements', {'id': mainAccountId}) }}" data-turbo-frame="mdl" class="p-1 px-2 me-1 text-xs font-medium text-center inline-flex items-center text-gray-600 rounded bg-gray-100 hover:bg-gray-200 border border-gray-300">
-                    <svg class="size-4 text-gray-600 dark:text-white" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24">
-                        <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m16 10 3-3m0 0-3-3m3 3H5v3m3 4-3 3m0 0 3 3m-3-3h14v-3"/>
-                    </svg>
-                    Update Transactions
-                </a>
-            </div>
+{% macro euro(cents, sign = false, decimals = 2) %}{{ sign ? (cents < 0 ? '−' : '+') : (cents < 0 ? '−' : '') }}{{ (cents|abs / 100)|number_format(decimals, ',', '.') }} €{% endmacro %}
+{% macro delta(now, before) %}{% if before > 0 %}{% set pct = ((now - before) / before * 100)|round %}{{ pct > 0 ? '+' }}{{ pct == 0 ? '±0' : pct }} %{% else %}—{% endif %}{% endmacro %}
+
+{% block body %}
+{% import _self as f %}
+{% set prev_name = previous|date('F') %}
+{% set days = isCurrentMonth ? 'now'|date('j') : month|date('t') %}
+
+<header class="h-14 shrink-0 flex items-center gap-2.5 px-5 border-b border-mm-border">
+    <h1 class="mr-2 text-[17px] font-semibold tracking-[-.01em]">Overview</h1>
+    <nav class="flex items-center h-[30px] border border-mm-border rounded-md bg-mm-surface" aria-label="Month">
+        <a href="{{ path('app_dashboard', {month: previous|date('Y-m')}) }}" aria-label="Previous month" class="w-7 h-full flex items-center justify-center text-mm-muted hover:text-mm-text">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+        </a>
+        <span class="px-2 font-medium min-w-[110px] text-center">{{ month|date('F Y') }}</span>
+        {% if isCurrentMonth %}
+            <span class="w-7 h-full flex items-center justify-center text-mm-border-strong" aria-hidden="true"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 6 6 6-6 6"/></svg></span>
+        {% else %}
+            <a href="{{ path('app_dashboard', {month: month|date_modify('+1 month')|date('Y-m')}) }}" aria-label="Next month" class="w-7 h-full flex items-center justify-center text-mm-muted hover:text-mm-text">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </a>
         {% endif %}
-    </div>
-    <div class="grid grid-cols-1 gap-4 px-4 pt-4 dark:bg-gray-900">
-        <twig:Card title="Turnover" grid="">
-            <div class="grid grid-cols-1 gap-4 px-4 pt-4 dark:bg-gray-900 h-96">
-                <div
-                        data-controller="dashboard-chart"
-                        data-dashboard-chart-target="chart"
-                        data-dashboard-chart-turnover-data-value='{{ turnoverChartData|raw }}'
-                >
-                </div>
+    </nav>
+    <span class="text-xs text-mm-muted">compared with {{ previous|date('F Y') }}{% if isCurrentMonth %} · month to date ({{ days }} of {{ month|date('t') }} days){% endif %}</span>
+    {% if uncategorized.count > 0 %}
+        <a href="{{ path('app_transaction_index') }}" class="ml-auto inline-flex items-center gap-2 h-[30px] px-3 rounded-md border border-mm-warn/45 bg-mm-warn/15 text-mm-warn font-medium hover:bg-mm-warn/25">
+            <span class="min-w-[20px] h-5 px-1.5 rounded-full bg-mm-warn text-mm-bg font-num text-[11px] font-semibold flex items-center justify-center">{{ uncategorized.count }}</span>
+            Uncategorized transactions
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </a>
+    {% endif %}
+</header>
+
+<div class="flex-1 min-h-0 overflow-y-auto py-[18px] px-5 flex flex-col gap-4">
+    {# KPIs #}
+    <div class="grid grid-cols-4 gap-3">
+        {% set kpis = [
+            {label: 'Income', value: f.euro(income, true), color: 'text-mm-income', delta: f.delta(income, previousIncome), delta_color: 'text-mm-muted', note: 'vs. ' ~ prev_name},
+            {label: 'Spending', value: f.euro(-spending, true), color: 'text-mm-text', delta: f.delta(spending, previousSpending), delta_color: spending <= previousSpending ? 'text-mm-income' : 'text-mm-danger', note: 'vs. ' ~ f.euro(previousSpending) ~ ' in ' ~ prev_name},
+            {label: 'Net saved', value: f.euro(net, true), color: net >= 0 ? 'text-mm-income' : 'text-mm-danger', delta: income > 0 ? (net / income * 100)|round ~ ' %' : '—', delta_color: 'text-mm-text', note: 'of income'},
+            {label: 'Balance', value: balance is null ? '—' : f.euro(balance), color: 'text-mm-text', delta: f.euro(net, true), delta_color: net >= 0 ? 'text-mm-income' : 'text-mm-danger', note: 'since 1 ' ~ month|date('M')},
+        ] %}
+        {% for kpi in kpis %}
+            <div class="flex flex-col gap-1.5 p-4 rounded-lg border border-mm-border bg-mm-surface">
+                <span class="text-[11px] uppercase tracking-[.06em] text-mm-muted">{{ kpi.label }}</span>
+                <span class="font-num text-[22px] font-medium {{ kpi.color }}">{{ kpi.value }}</span>
+                <span class="text-xs text-mm-muted"><span class="font-num {{ kpi.delta_color }}">{{ kpi.delta }}</span> {{ kpi.note }}</span>
             </div>
-        </twig:Card>
+        {% endfor %}
     </div>
+
+    <div class="grid grid-cols-[1.75fr_1fr] gap-3">
+        {# 12-month trend #}
+        <section aria-labelledby="trend-h" class="flex flex-col gap-3 p-4 rounded-lg border border-mm-border bg-mm-surface">
+            <div class="flex items-center gap-4">
+                <h2 id="trend-h" class="text-[13.5px] font-semibold">Income vs. spending · last 12 months</h2>
+                <span class="flex items-center gap-1.5 text-xs text-mm-muted"><span class="w-[9px] h-[9px] rounded-sm bg-rainbow-7"></span>Income</span>
+                <span class="flex items-center gap-1.5 text-xs text-mm-muted"><span class="w-[9px] h-[9px] rounded-sm bg-rainbow-11"></span>Spending</span>
+            </div>
+            <div class="h-[250px]"
+                 data-controller="dashboard-chart"
+                 data-dashboard-chart-months-value="{{ trend.months|map(m => {label: m.date|date('M'), title: m.date|date('F Y'), income: m.income / 100, spending: m.spending / 100})|json_encode }}"></div>
+            <div class="flex gap-6 pt-2 border-t border-mm-border text-xs text-mm-muted">
+                <span>Avg. spending <span class="font-num text-mm-text">{{ f.euro(trend.averageSpending, false, 0) }}</span></span>
+                <span>Avg. saved <span class="font-num {{ trend.averageSaved >= 0 ? 'text-mm-income' : 'text-mm-danger' }}">{{ f.euro(trend.averageSaved, true, 0) }}</span></span>
+                {% if trend.best %}<span>Best month <span class="text-mm-text">{{ trend.best|date('M Y') }}</span></span>{% endif %}
+            </div>
+        </section>
+
+        {# Spending by category group #}
+        <section aria-labelledby="cat-h" class="flex flex-col gap-3 p-4 rounded-lg border border-mm-border bg-mm-surface">
+            <div class="flex items-center">
+                <h2 id="cat-h" class="text-[13.5px] font-semibold">Spending by category</h2>
+                <span class="ml-auto text-xs text-mm-muted">spent / budget</span>
+            </div>
+            {% for row in groups %}
+                {% set over = row.budget and row.spent > row.budget %}
+                {% set color = row.group.color|default('#8B919C') %}
+                <a href="{{ path('app_settings_category_index', {group: row.group.id}) }}" class="flex flex-col gap-[5px] group">
+                    <span class="flex items-center gap-2 text-[12.5px]">
+                        <span class="w-2 h-2 rounded-sm" style="background: {{ color }}"></span>
+                        <span class="flex-1 group-hover:underline">{{ row.group.name }}</span>
+                        <span class="font-num text-xs {{ over ? 'text-mm-danger' }}">{{ f.euro(row.spent) }}</span>
+                        <span class="w-14 text-right font-num text-[11.5px] text-mm-muted">{{ row.budget ? '/ ' ~ (row.budget / 100)|number_format(0, ',', '.') : '—' }}</span>
+                    </span>
+                    <span class="h-[5px] rounded-[3px] bg-mm-surface-2 overflow-hidden">
+                        <span class="block h-[5px] rounded-[3px]" style="width: {{ row.budget ? min(100, (row.spent / row.budget * 100)|round) : (groups[0].spent ? (row.spent / groups[0].spent * 100)|round : 0) }}%; background: {{ over ? '#a35' : color }}"></span>
+                    </span>
+                </a>
+            {% endfor %}
+            {% if uncategorized.spent > 0 %}
+                <div class="flex flex-col gap-[5px]">
+                    <span class="flex items-center gap-2 text-[12.5px]">
+                        <span class="w-2 h-2 rounded-sm border border-dashed border-mm-warn"></span>
+                        <span class="flex-1 text-mm-warn">Uncategorized</span>
+                        <span class="font-num text-xs">{{ f.euro(uncategorized.spent) }}</span>
+                        <span class="w-14 text-right font-num text-[11.5px] text-mm-muted">—</span>
+                    </span>
+                    <span class="h-[5px] rounded-[3px] bg-[repeating-linear-gradient(45deg,rgb(var(--mm-warn))_0_4px,transparent_4px_8px)]"></span>
+                </div>
+            {% endif %}
+            {% if groups is empty and uncategorized.spent == 0 %}
+                <p class="text-[12.5px] text-mm-muted">No spending in {{ month|date('F') }} yet.</p>
+            {% endif %}
+        </section>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+        {% for list in [
+            {id: 'big-h', title: 'Largest expenses', rows: largest},
+            {id: 'fix-h', title: 'Fixed costs & subscriptions', rows: fixedCosts},
+        ] %}
+            <section aria-labelledby="{{ list.id }}" class="rounded-lg border border-mm-border bg-mm-surface overflow-hidden">
+                <div class="flex items-center pt-3 pb-2.5 px-4">
+                    <h2 id="{{ list.id }}" class="text-[13.5px] font-semibold">{{ list.title }}</h2>
+                    {% if list.id == 'big-h' %}
+                        <a href="{{ path('app_transaction_index') }}" class="ml-auto text-xs text-mm-accent hover:underline">All transactions →</a>
+                    {% else %}
+                        <span class="ml-auto text-xs text-mm-muted">this month <span class="font-num text-mm-text">{{ f.euro(-(fixedCosts|reduce((sum, t) => sum + t.amount, 0)), true) }}</span></span>
+                    {% endif %}
+                </div>
+                {% for t in list.rows %}
+                    <div class="grid grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)_100px] items-center gap-2 h-10 px-4 border-t border-mm-grid text-[12.5px]">
+                        <span class="font-num text-[11.5px] text-mm-muted">{{ t.valutaDate|date('d.m.') }}</span>
+                        <span class="font-medium truncate">{{ t.name }}</span>
+                        {% if t.category %}
+                            <span class="flex items-center gap-1.5 min-w-0"><span class="w-[7px] h-[7px] rounded-[2px] shrink-0" style="background: {{ t.category.categoryGroup.color|default('#8B919C') }}"></span><span class="truncate">{{ t.category.name }}</span></span>
+                        {% elseif t.splitTransactions|length %}
+                            <span class="text-mm-muted">split {{ t.splitTransactions|length }}</span>
+                        {% else %}
+                            <span class="text-mm-warn">Uncategorized</span>
+                        {% endif %}
+                        <span class="text-right font-num text-xs">{{ f.euro(-t.amount, true) }}</span>
+                    </div>
+                {% else %}
+                    <p class="px-4 py-3 border-t border-mm-grid text-[12.5px] text-mm-muted">
+                        {{ list.id == 'big-h' ? 'No expenses in ' ~ month|date('F') ~ '.' : 'Mark category groups as fixed costs in Categories to list them here.' }}
+                    </p>
+                {% endfor %}
+            </section>
+        {% endfor %}
+    </div>
+</div>
 {% endblock %}
