@@ -61,11 +61,14 @@ class ChampionImporter
 
     private function parsePercentage(string $value): float
     {
-        return (float) str_replace(['%', ','], ['', '.'], $value);
+        return $this->parseFloat(str_replace('%', '', $value));
     }
 
+    /**
+     * German number format: "1.180,50" -> 1180.5.
+     */
     private function parseFloat(string $value): float
     {
-        return (float) str_replace(',', '.', $value);
+        return (float) str_replace(['.', ',', ' '], ['', '.', ''], trim($value));
     }
 }
