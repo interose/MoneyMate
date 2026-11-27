@@ -1,80 +1,100 @@
 {% extends 'base.html.twig' %}
 
-{% block body %}
-    <twig:Header title="Category Assignment Rules">
-        <div class="sm:flex">
-            <div class="flex items-center ml-auto space-x-2 sm:space-x-3">
-                <a
-                    class="px-3 py-2 text-xs font-medium text-center inline-flex items-center text-white bg-[#112D4E] rounded-lg hover:bg-[#112D4E]/90 focus:outline-none dark:bg-blue-600 dark:hover:bg-blue-700"
-                    href="{{ path('app_settings_rule_new') }}"
-                    data-turbo-frame="mdl"
-                >
-                    <svg class="w-3 h-3 text-white me-2" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 24 24">
-                        <path fill-rule="evenodd" d="M2 12C2 6.477 6.477 2 12 2s10 4.477 10 10-4.477 10-10 10S2 17.523 2 12Zm11-4.243a1 1 0 1 0-2 0V11H7.757a1 1 0 1 0 0 2H11v3.243a1 1 0 1 0 2 0V13h3.243a1 1 0 1 0 0-2H13V7.757Z" clip-rule="evenodd"/>
-                    </svg>
-                    Add Rule
-                </a>
-            </div>
-        </div>
-    </twig:Header>
+{% block title %}Rules{% endblock %}
 
-    <twig:Content>
-        <table class="min-w-full divide-y divide-gray-200 table-fixed dark:divide-gray-600">
-            <thead class="bg-gray-100 dark:bg-gray-700">
-            <tr>
-                <th scope="col" class="p-3 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400">
-                    <a href="{{ path('app_settings_rule_index', {
-                        ...app.request.query.all(),
-                        sort: 'rule',
-                        sortDirection: sort == 'rule' and sortDirection == 'asc' ? 'desc' : 'asc',
-                    }) }}">
-                        Rule {{ _self.sortArrow('rule', sort, sortDirection) }}
-                    </a>
-                </th>
-                <th scope="col" class="p-3 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400">
-                    <a href="{{ path('app_settings_rule_index', {
-                        ...app.request.query.all(),
-                        sort: 'type',
-                        sortDirection: sort == 'type' and sortDirection == 'asc' ? 'desc' : 'asc',
-                    }) }}">
-                        Type {{ _self.sortArrow('type', sort, sortDirection) }}
-                    </a>
-                </th>
-                <th scope="col" class="p-3 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400">Transaction Field</th>
-                <th scope="col" class="p-3 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400">
-                    <a href="{{ path('app_settings_rule_index', {
-                        ...app.request.query.all(),
-                        sort: 'category',
-                        sortDirection: sort == 'category' and sortDirection == 'asc' ? 'desc' : 'asc',
-                    }) }}">
-                        Category {{ _self.sortArrow('category', sort, sortDirection) }}
-                    </a>
-                </th>
-                <th scope="col" class="p-3 text-xs font-medium text-center text-gray-500 uppercase dark:text-gray-400">Actions</th>
-            </tr>
-            </thead>
-            <tbody class="bg-white divide-y divide-gray-200 dark:bg-gray-800 dark:divide-gray-700">
-            {% for rule in rules %}
-                <tr class="hover:bg-gray-100 dark:hover:bg-gray-700">
-                    <td class="p-3 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">{{ rule.rule }}</td>
-                    <td class="p-3 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">{{ rule.typeName }}</td>
-                    <td class="p-3 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">{{ rule.transactionFieldName }}</td>
-                    <td class="p-3 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">{{ rule.category.name }}</td>
-                    <td class="p-3 space-x-2 text-gray-500 whitespace-nowrap text-center">
-                        <a
-                            href="{{ path('app_settings_rule_edit', {'id': rule.id}) }}"
-                            data-turbo-frame="mdl"
-                        >
-                            <i class="fa-solid fa-square-pen text-lg hover:text-gray-900"></i>
-                        </a>
-                    </td>
-                </tr>
+{% macro url(filter, changes = {}) %}{{ path('app_settings_rule_index', filter|merge(changes)|filter(v => v is not null and v != '')) }}{% endmacro %}
+
+{% block body %}
+{% import _self as page %}
+<div class="flex-1 min-h-0 flex flex-col" data-controller="search-filter">
+    <twig:Ui:PageHeader title="Rules" subtitle="Assign categories to imported transactions, highest priority first">
+        <twig:block name="actions">
+            {% import 'settings_rule/index.html.twig' as page %}
+            <nav class="mm-segmented" aria-label="Filter rules">
+                <a href="{{ page.url(filter, {filter: null}) }}" data-turbo-frame="_top" aria-current="{{ filter.filter ? 'false' : 'true' }}">All <span class="font-num text-[11px] text-mm-muted">{{ total }}</span></a>
+                {% for key, label in {simple: 'Simple', regex: 'Regex', inactive: 'Inactive'} %}
+                    <a href="{{ page.url(filter, {filter: key}) }}" data-turbo-frame="_top" aria-current="{{ filter.filter == key ? 'true' : 'false' }}">{{ label }}</a>
+                {% endfor %}
+            </nav>
+            <form id="rule-filter" action="{{ path('app_settings_rule_index') }}" method="get" data-turbo-frame="rule-list" data-search-filter-target="form" class="w-[260px]">
+                <label class="flex items-center gap-2 h-[30px] px-2.5 border border-mm-border rounded-md bg-mm-surface text-mm-muted focus-within:border-mm-accent">
+                    <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input type="search" name="query" value="{{ filter.query }}" placeholder="Search name or pattern" aria-label="Search rules" autocomplete="off"
+                           class="flex-1 min-w-0 bg-transparent outline-none text-mm-text placeholder:text-mm-muted"
+                           data-search-filter-target="query" data-action="input->search-filter#search keydown.esc->search-filter#clear">
+                    <span class="mm-kbd">⌘K</span>
+                </label>
+            </form>
+            <twig:Ui:Button href="{{ path('app_settings_rule_new') }}" data-turbo-frame="mdl">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                New rule
+            </twig:Ui:Button>
+        </twig:block>
+    </twig:Ui:PageHeader>
+
+    <turbo-frame id="rule-list" data-turbo-action="advance" class="flex-1 min-h-0 flex flex-col p-5">
+        {% if filter.filter %}<input type="hidden" form="rule-filter" name="filter" value="{{ filter.filter }}">{% endif %}
+        <div class="mm-table-wrap flex-1 min-h-0">
+            {% if total == 0 %}
+                <twig:Ui:EmptyState class="h-full justify-center" title="No rules yet"
+                    text="Rules assign a category to every imported transaction whose payee, purpose or IBAN matches a pattern.">
+                    <twig:block name="actions">
+                        <twig:Ui:Button href="{{ path('app_settings_rule_new') }}" data-turbo-frame="mdl">New rule</twig:Ui:Button>
+                    </twig:block>
+                </twig:Ui:EmptyState>
             {% else %}
-                <tr>
-                    <td colspan="5" class="p-4 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400">No records found</td>
-                </tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </twig:Content>
+                <table class="mm-table table-fixed">
+                    <colgroup>
+                        <col class="w-[22%]"><col class="w-[96px]"><col><col class="w-[130px]"><col class="w-[220px]"><col class="w-[90px]"><col class="w-[100px]"><col class="w-10">
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th>Rule</th><th>Type</th><th>Pattern</th><th>Applies to</th><th>Category</th><th class="num">Matches</th><th>Status</th><th><span class="sr-only">Edit</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for rule in rules %}
+                            {% set group = rule.category.categoryGroup %}
+                            <tr class="relative cursor-pointer {{ rule.active ? '' : 'opacity-60' }}">
+                                <td>
+                                    <span class="flex items-center gap-2 min-w-0">
+                                        <a href="{{ path('app_settings_rule_edit', {id: rule.id}) }}" data-turbo-frame="mdl" class="font-medium truncate after:absolute after:inset-0">{{ rule.name ?: rule.rule }}</a>
+                                        <span class="font-num text-[10.5px] text-mm-muted" title="Priority">P{{ rule.priority }}</span>
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if rule.regex %}
+                                        <span class="inline-flex items-center h-[22px] px-2 rounded text-xs font-medium font-num whitespace-nowrap bg-mm-regex/15 text-mm-regex">.* regex</span>
+                                    {% else %}
+                                        <span class="inline-flex items-center h-[22px] px-2 rounded text-xs font-medium bg-mm-accent/15 text-mm-accent">≈ simple</span>
+                                    {% endif %}
+                                </td>
+                                <td class="font-num text-[12.5px] truncate {{ rule.regex ? 'text-mm-regex' }}" title="{{ rule.rule }}">
+                                    {% if rule.regex and rule.rule|first != '/' %}/{{ rule.rule }}/{{ rule.flags|replace({'w': ''}) }}{% else %}{{ rule.rule }}{% endif %}
+                                </td>
+                                <td class="muted">{{ rule.transactionFieldName }}</td>
+                                <td>
+                                    <span class="flex items-center gap-2 min-w-0">
+                                        <span class="w-[7px] h-[7px] rounded-[2px] shrink-0" style="background: {{ group.color|default('#8B919C') }}"></span>
+                                        <span class="truncate">{{ rule.category.name }}</span>
+                                        {% if group %}<span class="text-xs text-mm-muted truncate">{{ group.name }}</span>{% endif %}
+                                    </span>
+                                </td>
+                                <td class="num {{ matches[rule.id] ?? 0 ? '' : 'muted' }}" title="Matching transactions of the last 12 months">{{ matches[rule.id] ?? 0 }}</td>
+                                <td>
+                                    <span class="flex items-center gap-1.5 {{ rule.active ? '' : 'text-mm-muted' }}">
+                                        <span class="w-1.5 h-1.5 rounded-full {{ rule.active ? 'bg-mm-income' : 'bg-mm-muted' }}"></span>{{ rule.active ? 'active' : 'draft' }}
+                                    </span>
+                                </td>
+                                <td class="text-mm-muted"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="8" class="text-center text-mm-muted h-24">No rules match this filter.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+        </div>
+    </turbo-frame>
+</div>
 {% endblock %}

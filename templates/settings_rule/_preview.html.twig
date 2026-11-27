@@ -1,0 +1,67 @@
+{#
+    Live preview of the rule modal. Expects: rule, preview (RuleManager::preview), invalid (bool).
+    data-apply-label is copied into the "assign now" checkbox by rule_editor_controller.
+#}
+{% set matches = preview.matches %}
+{% set count = matches|length %}
+{% set has_pattern = rule.rule is not empty %}
+{% set field = rule.transactionFieldName|lower %}
+{% set category = rule.category ? rule.category.name : 'the category' %}
+{% set apply_label = preview.uncategorized > 0
+    ? 'Also assign ' ~ category ~ ' to the ' ~ preview.uncategorized ~ ' uncategorized ' ~ (preview.uncategorized == 1 ? 'match' : 'matches') ~ ' now'
+    : 'No uncategorized transactions affected' %}
+
+<div class="flex-1 min-h-0 flex flex-col rounded-lg border bg-mm-surface overflow-hidden {{ count > 0 ? 'border-mm-income/45' : 'border-mm-border' }}"
+     data-apply-label="{{ apply_label }}" data-uncategorized="{{ preview.uncategorized }}">
+    <div class="shrink-0 flex items-center gap-2 h-9 px-3 bg-mm-surface-2 border-b border-mm-border font-num text-[11px]">
+        {% if invalid %}
+            <span class="w-[7px] h-[7px] rounded-full bg-mm-danger"></span>
+            <span class="text-mm-danger">invalid regular expression</span>
+        {% else %}
+            <span class="w-[7px] h-[7px] rounded-full {{ count > 0 ? 'bg-mm-income' : 'bg-mm-border-strong' }}"></span>
+            <span class="text-mm-muted">matching {{ field }} in your transactions</span>
+            {% if has_pattern %}<span class="ml-auto {{ count > 0 ? 'text-mm-income' : 'text-mm-muted' }}">{{ count }} of {{ preview.tested }} matched</span>{% endif %}
+        {% endif %}
+    </div>
+
+    {% if not has_pattern or invalid or count == 0 %}
+        <div class="flex-1 flex flex-col items-center justify-center gap-1.5 p-8 text-center">
+            <p class="font-semibold">
+                {% if invalid %}Check the expression{% elseif not has_pattern %}Enter a pattern{% else %}No matches{% endif %}
+            </p>
+            <p class="max-w-[300px] text-[12.5px] text-mm-muted">
+                {% if invalid %}The pattern can't be compiled, so the rule would never match.
+                {% elseif not has_pattern %}Matching transactions of the last {{ constant('App\\Lib\\Manager\\RuleManager::TEST_MONTHS') }} months show up here while you type.
+                {% else %}None of the last {{ preview.tested }} transactions has “{{ rule.rule }}” in its {{ field }}.{% endif %}
+            </p>
+        </div>
+    {% else %}
+        <div class="shrink-0 grid grid-cols-[28px_76px_minmax(0,1fr)_140px_88px] items-center h-[34px] pl-2 pr-4 border-b border-mm-border text-[10.5px] font-semibold uppercase tracking-[.06em] text-mm-muted">
+            <span></span><span>Date</span><span>{{ rule.transactionFieldName }}</span><span>Current category</span><span class="text-right">Amount</span>
+        </div>
+        <div class="flex-1 min-h-0 overflow-y-auto">
+            {% for match in matches|slice(0, 100) %}
+                {% set t = match.transaction %}
+                {% set pre = match.pre|length > 28 ? '…' ~ match.pre|slice(-28) : match.pre %}
+                <div class="grid grid-cols-[28px_76px_minmax(0,1fr)_140px_88px] items-center h-10 pl-2 pr-4 border-b border-mm-grid text-[12.5px]">
+                    <span class="text-center text-mm-income" aria-hidden="true">✓</span>
+                    <span class="font-num text-[11.5px] text-mm-muted">{{ t.valutaDate|date('d.m.y') }}</span>
+                    <span class="font-num text-xs whitespace-nowrap overflow-hidden text-ellipsis" title="{{ match.pre ~ match.hit ~ match.post }}">{{ pre }}<mark class="bg-mm-warn/30 text-mm-text rounded-sm px-px">{{ match.hit }}</mark>{{ match.post }}</span>
+                    {% if t.category %}
+                        <span class="flex items-center gap-1.5 text-xs min-w-0"><span class="w-[7px] h-[7px] rounded-[2px] shrink-0" style="background: {{ t.category.categoryGroup.color|default('#8B919C') }}"></span><span class="truncate">{{ t.category.name }}</span></span>
+                    {% elseif t.splitTransactions|length %}
+                        <span class="text-xs text-mm-muted">split</span>
+                    {% else %}
+                        <span class="text-xs text-mm-warn">Uncategorized</span>
+                    {% endif %}
+                    <span class="text-right font-num text-xs {{ t.isCredit ? 'text-mm-income' }}">{{ (t.isCredit ? t.amount : -t.amount)|money(true) }}</span>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <div class="shrink-0 mt-auto flex items-center h-8 px-3 border-t border-mm-border text-[11.5px] text-mm-muted">
+        Tested against the last {{ constant('App\\Lib\\Manager\\RuleManager::TEST_MONTHS') }} months · {{ preview.tested }} transactions
+        {% if count > 0 %}<span class="ml-auto {{ preview.uncategorized ? 'text-mm-warn' }}">{{ preview.uncategorized ? preview.uncategorized ~ ' uncategorized' : 'all already categorized' }}</span>{% endif %}
+    </div>
+</div>

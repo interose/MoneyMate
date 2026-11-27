@@ -2,7 +2,6 @@
 
 namespace App\Repository;
 
-use App\Entity\SubAccount;
 use App\Entity\Transaction;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -43,29 +42,103 @@ class TransactionRepository extends ServiceEntityRepository
     }
 
     /**
+     * Transactions booked since the given date, newest first, with category and splits loaded.
+     *
+     * @return Transaction[]
+     */
+    public function findSinceWithCategory(\DateTimeInterface $since): array
+    {
+        return $this->createQueryBuilder('t')
+            ->addSelect('c', 's')
+            ->leftJoin('t.category', 'c')
+            ->leftJoin('t.splitTransactions', 's')
+            ->where('t.valutaDate >= :since')
+            ->setParameter('since', $since)
+            ->orderBy('t.valutaDate', 'DESC')
+            ->addOrderBy('t.id', 'DESC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * Income (credits) and spending (debits) per month.
+     *
+     * @return array<string, array{income: int, spending: int}> ['2026-11' => [...]] in cents
+     *
      * @throws \Doctrine\DBAL\Exception
      */
-    public function getTurnoverByMonth(SubAccount $subAccount, \DateTime $start, \DateTime $end): array
+    public function getMonthlyTotals(\DateTimeInterface $from, \DateTimeInterface $to): array
     {
-        $con = $this->getEntityManager()->getConnection();
-
         $sql = <<<SQL
-SELECT
-    SUM(CASE WHEN t.credit_debit = 'debit' THEN t.amount ELSE 0 END) AS debit,
-    SUM(CASE WHEN t.credit_debit = 'credit' THEN t.amount ELSE 0 END) AS credit,
-    DATE_FORMAT(t.valuta_date, '%Y-%m') AS month_number,
-    DATE_FORMAT(t.valuta_date, '%b') AS month_name,
-    DATE_FORMAT(t.valuta_date, '%Y') AS year_number
+SELECT DATE_FORMAT(t.valuta_date, '%Y-%m') AS month,
+    SUM(CASE WHEN t.credit_debit = 'credit' THEN t.amount ELSE 0 END) AS income,
+    SUM(CASE WHEN t.credit_debit = 'credit' THEN 0 ELSE t.amount END) AS spending
 FROM transaction t
-WHERE t.sub_account_id = :subaccount_id
-GROUP BY month_number, month_name, year_number
-ORDER BY month_number ASC
+WHERE t.valuta_date >= :from AND t.valuta_date < :to
+GROUP BY month
 SQL;
-        $stmt = $con->prepare($sql);
-        $stmt->bindValue(':subaccount_id', $subAccount->getId());
+        $totals = [];
+        foreach ($this->getEntityManager()->getConnection()->executeQuery($sql, ['from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')])->fetchAllAssociative() as $row) {
+            $totals[$row['month']] = ['income' => (int) $row['income'], 'spending' => (int) $row['spending']];
+        }
 
-        $result = $stmt->executeQuery();
+        return $totals;
+    }
 
-        return $result->fetchAllAssociative();
+    /**
+     * @return Transaction[] the biggest debits of the period
+     */
+    public function findLargestExpenses(\DateTimeInterface $from, \DateTimeInterface $to, int $limit = 5): array
+    {
+        return $this->createQueryBuilder('t')
+            ->addSelect('c', 'g')
+            ->leftJoin('t.category', 'c')
+            ->leftJoin('c.categoryGroup', 'g')
+            ->where('t.valutaDate >= :from AND t.valutaDate < :to')
+            ->andWhere("t.creditDebit <> 'credit' OR t.creditDebit IS NULL")
+            ->setParameter('from', $from)
+            ->setParameter('to', $to)
+            ->orderBy('t.amount', 'DESC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * @return Transaction[] debits in categories whose group counts as fixed costs
+     */
+    public function findFixedCosts(\DateTimeInterface $from, \DateTimeInterface $to): array
+    {
+        return $this->createQueryBuilder('t')
+            ->addSelect('c', 'g')
+            ->join('t.category', 'c')
+            ->join('c.categoryGroup', 'g')
+            ->where('t.valutaDate >= :from AND t.valutaDate < :to')
+            ->andWhere('g.fixedCost = true')
+            ->andWhere("t.creditDebit <> 'credit' OR t.creditDebit IS NULL")
+            ->setParameter('from', $from)
+            ->setParameter('to', $to)
+            ->orderBy('t.amount', 'DESC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * @return array{count: int, spent: int} transactions without category (and without split parts)
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function getUncategorized(\DateTimeInterface $from, \DateTimeInterface $to): array
+    {
+        $sql = <<<SQL
+SELECT COUNT(*) AS count, COALESCE(SUM(CASE WHEN t.credit_debit = 'credit' THEN 0 ELSE t.amount END), 0) AS spent
+FROM transaction t
+WHERE t.category_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM split_transaction s WHERE s.transaction_id = t.id)
+  AND t.valuta_date >= :from AND t.valuta_date < :to
+SQL;
+        $row = $this->getEntityManager()->getConnection()->executeQuery($sql, ['from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')])->fetchAssociative();
+
+        return ['count' => (int) $row['count'], 'spent' => (int) $row['spent']];
     }
 }

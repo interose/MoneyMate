@@ -1,0 +1,160 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ rule.id ? 'Edit rule' : 'New rule' }}{% endblock %}
+
+{% macro label(text, required = false, for = null) %}
+    <label class="mm-label" {% if for %}for="{{ for }}"{% endif %}>{{ text }}{% if required %} <span class="text-mm-danger">*</span>{% endif %}</label>
+{% endmacro %}
+
+{% macro errors(field) %}
+    {% for error in field.vars.errors %}<p class="mm-error">{{ error.message }}</p>{% endfor %}
+{% endmacro %}
+
+{% macro select(field) %}
+    <div class="relative">
+        {{ form_widget(field, {attr: {class: 'mm-input h-[34px] appearance-none pr-8 cursor-pointer'}}) }}
+        <svg class="absolute right-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-mm-muted pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </div>
+{% endmacro %}
+
+{% block body %}
+{% import _self as ui %}
+<turbo-frame id="mdl">
+    {% set is_regex = form.type.vars.value == '1' %}
+    {% set category = form.category.vars.data %}
+    {% set category_color = category and category.categoryGroup ? category.categoryGroup.color : null %}
+
+    {{ form_start(form, {attr: {
+        class: 'mm-modal-wide flex flex-col h-[min(760px,90vh)]',
+        'data-controller': 'rule-editor category-picker',
+        'data-rule-editor-preview-url-value': path('app_settings_rule_preview'),
+        'data-rule-editor-regex-value': is_regex ? 'true' : 'false',
+        'data-action': 'input->rule-editor#changed change->rule-editor#changed keydown.meta+enter->rule-editor#submit keydown.ctrl+enter->rule-editor#submit',
+    }}) }}
+        <header class="shrink-0 flex items-center gap-3 px-6 py-[18px] border-b border-mm-border">
+            <div class="flex-1 min-w-0">
+                <h2 class="text-[17px] font-semibold">{{ rule.id ? rule.name : 'New rule' }}</h2>
+                <p class="text-xs text-mm-muted">Define when a category is assigned automatically</p>
+            </div>
+            <button type="button" data-action="mdl#close" aria-label="Close" class="w-[30px] h-[30px] flex items-center justify-center rounded-md border border-mm-border bg-mm-surface-2 text-mm-muted hover:text-mm-text">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+        </header>
+
+        <div class="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+            {# Left: inputs #}
+            <div class="min-h-0 overflow-y-auto p-6 flex flex-col gap-5 border-r border-mm-border">
+                <div>
+                    {{ ui.label('Rule name', true, form.name.vars.id) }}
+                    {{ form_widget(form.name, {attr: {class: 'mm-input h-[34px]', placeholder: 'e.g. Streaming', 'aria-invalid': form.name.vars.errors|length ? 'true' : 'false', autofocus: rule.id ? false : true}}) }}
+                    {{ ui.errors(form.name) }}
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <span class="font-num text-[10px] uppercase tracking-[.1em] text-mm-muted">Match configuration</span>
+                    <span class="flex-1 h-px bg-mm-border"></span>
+                </div>
+
+                <div>
+                    <span class="mm-label">Match type</span>
+                    <div role="radiogroup" aria-label="Match type" class="grid grid-cols-2 gap-2">
+                        {% for choice in form.type %}
+                            <label class="relative cursor-pointer">
+                                <input type="radio" class="peer sr-only" id="{{ choice.vars.id }}" name="{{ choice.vars.full_name }}" value="{{ choice.vars.value }}" {{ choice.vars.checked ? 'checked' }} data-action="rule-editor#typeChanged">
+                                <span class="flex items-center justify-between h-[38px] px-3 rounded-md border border-mm-border text-mm-muted peer-checked:border-mm-accent peer-checked:bg-mm-accent/15 peer-checked:text-mm-text peer-focus-visible:ring-2 peer-focus-visible:ring-mm-accent/40">
+                                    <span class="font-medium">{{ choice.vars.label }}</span>
+                                    <span class="font-num text-[10px] tracking-[.06em]">{{ choice.vars.value == '1' ? 'REGEX' : 'PLAIN TEXT' }}</span>
+                                </span>
+                            </label>
+                            {% do choice.setRendered %}
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div>
+                    {{ ui.label('Pattern', true, form.rule.vars.id) }}
+                    <div class="flex items-center h-[34px] rounded-md border bg-mm-bg focus-within:border-mm-accent {{ form.rule.vars.errors|length ? 'border-mm-danger' : 'border-mm-border' }}">
+                        <span class="pl-2.5 font-num text-mm-regex {{ is_regex ? '' : 'hidden' }}" data-rule-editor-target="regexOnly">/</span>
+                        {{ form_widget(form.rule, {attr: {class: 'flex-1 min-w-0 h-full px-2.5 bg-transparent outline-none font-num text-[13px] text-mm-text', placeholder: is_regex ? '(spotify|netflix)' : 'spotify', autocomplete: 'off', spellcheck: 'false', 'data-rule-editor-target': 'pattern'}}) }}
+                        <span class="pr-2 font-num text-mm-regex {{ is_regex ? '' : 'hidden' }}" data-rule-editor-target="regexOnly">/<span data-rule-editor-target="flagString">{{ rule.flags|replace({'w': ''}) }}</span></span>
+                        <button type="button" data-action="rule-editor#refresh" class="h-full px-3 border-l border-mm-border text-xs font-medium text-mm-muted hover:text-mm-text">▶ Test</button>
+                    </div>
+                    {{ ui.errors(form.rule) }}
+                    <p class="mm-help" data-rule-editor-target="hint">{{ is_regex ? 'PCRE-compatible regex — flags below apply' : 'Plain text — case-insensitive, checks if the field contains the pattern' }}</p>
+
+                    <div class="flex gap-1.5 mt-2.5 {{ is_regex ? '' : 'hidden' }}" data-rule-editor-target="regexOnly">
+                        {% for flag in form.flags %}
+                            <label class="relative cursor-pointer">
+                                <input type="checkbox" class="peer sr-only" name="{{ flag.vars.full_name }}" value="{{ flag.vars.value }}" {{ flag.vars.checked ? 'checked' }} data-action="rule-editor#flagsChanged" data-rule-editor-target="flag">
+                                <span class="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-[5px] border border-mm-border text-xs text-mm-muted peer-checked:border-mm-regex/60 peer-checked:bg-mm-regex/15 peer-checked:text-mm-text peer-focus-visible:ring-2 peer-focus-visible:ring-mm-accent/40">
+                                    <b class="font-num text-mm-regex">{{ {i: 'i', m: 'm', w: '^$'}[flag.vars.value] }}</b>{{ flag.vars.label }}
+                                </span>
+                            </label>
+                            {% do flag.setRendered %}
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        {{ ui.label('Apply to field', true, form.transactionField.vars.id) }}
+                        {{ ui.select(form.transactionField) }}
+                        <p class="mm-help">Payee · Purpose · Payee + purpose · IBAN</p>
+                    </div>
+                    <div>
+                        {{ ui.label('Assign category', true) }}
+                        <button type="button" class="mm-input h-[34px] flex items-center gap-2 text-left {{ form.category.vars.errors|length ? 'border-mm-danger' }}"
+                                aria-haspopup="listbox" aria-expanded="false" data-action="click->category-picker#toggle">
+                            <span data-dot class="w-[7px] h-[7px] rounded-[2px] shrink-0" style="background: {{ category_color|default('transparent') }}"></span>
+                            <span data-label class="flex-1 truncate {{ category ? '' : 'text-mm-muted' }}">{{ category ? category.name : 'Choose category…' }}</span>
+                            <svg class="w-3 h-3 text-mm-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+                        {{ form_widget(form.category, {attr: {class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', 'data-category-picker-target': 'input'}}) }}
+                        {{ ui.errors(form.category) }}
+                        {% if form.category.vars.errors|length == 0 %}<p class="mm-help">Searchable, same dropdown as in Transactions</p>{% endif %}
+                    </div>
+                </div>
+
+                <span class="h-px bg-mm-border"></span>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        {{ ui.label('Priority', false, form.priority.vars.id) }}
+                        {{ ui.select(form.priority) }}
+                        <p class="mm-help">Lower number runs first when several rules match</p>
+                    </div>
+                    <div>
+                        {{ ui.label('Status', false, form.active.vars.id) }}
+                        {{ ui.select(form.active) }}
+                        <p class="mm-help">Inactive rules are kept as drafts</p>
+                    </div>
+                </div>
+            </div>
+
+            {# Right: live preview #}
+            <div class="min-h-0 p-6 flex flex-col gap-2.5 bg-mm-bg">
+                <span class="font-num text-[10px] uppercase tracking-[.1em] text-mm-muted">Live preview</span>
+                <div class="flex-1 min-h-0 flex flex-col" data-rule-editor-target="preview" aria-live="polite">
+                    {{ include('settings_rule/_preview.html.twig', {invalid: form.rule.vars.errors|length > 0}) }}
+                </div>
+                <label class="flex items-center gap-2.5 px-3 py-2.5 rounded-md border border-dashed border-mm-border-strong text-[12.5px] cursor-pointer" data-rule-editor-target="apply">
+                    {{ form_widget(form.applyToUncategorized, {attr: {class: 'accent-[rgb(var(--mm-accent))] m-0'}}) }}
+                    <span class="flex-1" data-rule-editor-target="applyLabel"></span>
+                </label>
+            </div>
+        </div>
+
+        <footer class="shrink-0 flex items-center gap-2.5 px-6 py-3.5 border-t border-mm-border">
+            <span class="font-num text-[11.5px] text-mm-muted">⌘↵ save · esc close</span>
+            {% if rule.id %}
+                <input type="hidden" name="_token" value="{{ csrf_token('delete-rule-' ~ rule.id) }}">
+                <twig:Ui:Button type="submit" variant="danger" formaction="{{ path('app_settings_rule_delete', {id: rule.id}) }}" formnovalidate data-action="rule-editor#confirmDelete" class="ml-3">Delete rule</twig:Ui:Button>
+            {% endif %}
+            <twig:Ui:Button variant="secondary" class="ml-auto" data-action="mdl#close">Cancel</twig:Ui:Button>
+            <twig:Ui:Button type="submit">{{ rule.id ? 'Save rule' : 'Create rule' }}</twig:Ui:Button>
+        </footer>
+
+        {{ include('transaction/_categoryDropdown.html.twig', {controller: 'category-picker'}) }}
+    {{ form_end(form) }}
+</turbo-frame>
+{% endblock %}
