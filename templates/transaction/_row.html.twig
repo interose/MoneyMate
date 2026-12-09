@@ -1,6 +1,6 @@
 {% set edit_url = path('app_transaction_update', {id: transaction.id}) %}
 <td class="date"><a href="{{ edit_url }}" data-turbo-frame="mdl" class="hover:text-mm-accent">{{ transaction.valutaDate|date('d.m.') }}</a></td>
 <td class="font-medium truncate-cell"><a href="{{ edit_url }}" data-turbo-frame="mdl" class="hover:text-mm-accent" title="Edit or split">{{ transaction.name }}</a></td>
-<td class="muted truncate-cell" title="{{ transaction.descriptionRaw|replace({'/': ' ', '+': ' '}) }}">{{ transaction.description ?: transaction.descriptionRaw|replace({'/': ' ', '+': ' '}) }}</td>
+<td class="muted truncate-cell" title="{{ transaction.descriptionRaw|replace({'/': ' ', '+': ' '}) }}">{{ transaction.descriptionRaw|replace({'/': ' ', '+': ' '}) }}</td>
 <td class="!px-1">{% include 'transaction/_categoryCell.html.twig' with {category: transaction.category} %}</td>
 <td class="num {{ transaction.isCredit ? 'text-mm-income' : '' }}">{{ (transaction.isCredit ? transaction.amount : -transaction.amount)|money(true) }}</td>
