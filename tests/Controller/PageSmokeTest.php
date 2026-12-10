@@ -27,6 +27,7 @@ class PageSmokeTest extends AppWebTestCase
     {
         yield 'overview' => ['/', 'Overview'];
         yield 'transactions' => ['/transaction', 'Transactions'];
+        yield 'depot' => ['/depot/', 'Depot'];
         // the menu entry only shows while Stock Champions is enabled in the settings
         yield 'stock champions' => ['/stock/', 'Stock Champions', false];
         yield 'categories' => ['/settings/categories/', 'Categories'];

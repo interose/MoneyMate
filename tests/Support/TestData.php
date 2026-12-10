@@ -12,6 +12,7 @@ use App\Entity\Transaction;
 use App\Lib\Manager\SettingsManager;
 use App\Service\EncryptionService;
 use Doctrine\ORM\EntityManagerInterface;
+use Fhp\Model\StatementOfHoldings\Holding;
 use Psr\Container\ContainerInterface;
 
 /**
@@ -101,6 +102,22 @@ final class TestData
             ->setCategory($category);
 
         return $this->save($rule);
+    }
+
+    /**
+     * A position of a depot listing as the FinTS library delivers it.
+     */
+    public static function holding(?string $isin, ?string $wkn, string $name, float $amount, float $price, ?float $acquisitionPrice, ?float $value = null, string $currency = 'EUR'): Holding
+    {
+        return (new Holding())
+            ->setISIN($isin)
+            ->setWKN($wkn)
+            ->setName($name)
+            ->setAmount($amount)
+            ->setPrice($price)
+            ->setAcquisitionPrice($acquisitionPrice)
+            ->setValue($value)
+            ->setCurrency($currency);
     }
 
     public function setMain(SubAccount $subAccount): void

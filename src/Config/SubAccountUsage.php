@@ -11,7 +11,7 @@ enum SubAccountUsage: string
     case CHECKING = 'checking';
     /** Balance only */
     case SAVINGS = 'savings';
-    /** Holdings are stored; the depot view comes later */
+    /** Holdings are fetched as daily snapshots and shown on the Depot page */
     case DEPOT = 'depot';
     /** Not imported */
     case UNUSED = 'unused';
@@ -31,7 +31,7 @@ enum SubAccountUsage: string
         return match ($this) {
             self::CHECKING => 'Transactions are fetched and categorized.',
             self::SAVINGS => 'Only the balance is shown.',
-            self::DEPOT => 'Holdings are stored; the depot view comes later.',
+            self::DEPOT => 'Holdings are fetched and shown on the Depot page.',
             self::UNUSED => 'Nothing is fetched for this account.',
         };
     }
