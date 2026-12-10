@@ -2,8 +2,10 @@
 
 namespace App\Controller;
 
+use App\Config\SubAccountUsage;
 use App\Entity\SubAccount;
 use App\Form\SubAccountType;
+use App\Lib\Depot\BookingMatcher;
 use App\Lib\Manager\SubAccountManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -15,7 +17,7 @@ use Symfony\Component\Routing\Attribute\Route;
 class SettingsSubAccountController extends AbstractController
 {
     #[Route('/{id}/edit', name: 'app_settings_subaccount_edit', methods: ['GET', 'POST'])]
-    public function edit(Request $request, SubAccount $subAccount, EntityManagerInterface $entityManager, SubAccountManager $subAccountManager): Response
+    public function edit(Request $request, SubAccount $subAccount, EntityManagerInterface $entityManager, SubAccountManager $subAccountManager, BookingMatcher $bookingMatcher): Response
     {
         $form = $this->createForm(SubAccountType::class, $subAccount, [
             'action' => $this->generateUrl('app_settings_subaccount_edit', ['id' => $subAccount->getId()]),
@@ -24,7 +26,13 @@ class SettingsSubAccountController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
+            if (SubAccountUsage::DEPOT !== $subAccount->getUsage()) {
+                $subAccount->setClearingAccount(null);
+            }
             $entityManager->flush();
+            if (SubAccountUsage::DEPOT === $subAccount->getUsage()) {
+                $bookingMatcher->match($subAccount);
+            }
             if ($form->get('main')->getData()) {
                 $subAccountManager->setMain($subAccount);
             }

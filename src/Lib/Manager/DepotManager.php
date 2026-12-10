@@ -7,13 +7,14 @@ use App\Entity\HoldingSnapshot;
 use App\Entity\StockChampion;
 use App\Entity\SubAccount;
 use App\Repository\HoldingSnapshotRepository;
+use App\Repository\SecurityTransactionRepository;
 use App\Repository\StockChampionRepository;
 use App\Repository\SubAccountRepository;
 
 /**
- * Figures of the Depot page, from the stored snapshots only (phase 1: no buys, no market data).
- * "Cost" is quantity × the bank's acquisition price; positions without one count as value
- * but are left out of the gain.
+ * Figures of the Depot page: positions from the stored snapshots, buys, sells and dividends
+ * from the recognized bookings (no market data yet). "Cost" is quantity × the bank's
+ * acquisition price; positions without one count as value but are left out of the gain.
  */
 final class DepotManager
 {
@@ -21,6 +22,7 @@ final class DepotManager
         private readonly SubAccountRepository $subAccountRepository,
         private readonly HoldingSnapshotRepository $snapshotRepository,
         private readonly StockChampionRepository $championRepository,
+        private readonly SecurityTransactionRepository $securityTransactionRepository,
     ) {
     }
 
@@ -62,6 +64,24 @@ final class DepotManager
             'change' => count($history) > 1 ? $total - reset($previous) : null,
             'history' => array_map(static fn (string $day, int $value): array => ['date' => $day, 'value' => $value], array_keys($history), $history),
             'allocation' => $this->allocationByType($positions, $total),
+            'bookings' => $this->bookings($depot),
+        ];
+    }
+
+    private function bookings(SubAccount $depot): array
+    {
+        $all = $this->securityTransactionRepository->sumByType($depot);
+        $year = $this->securityTransactionRepository->sumByType($depot, new \DateTimeImmutable('-12 months midnight'));
+
+        return [
+            'latest' => $this->securityTransactionRepository->findLatest($depot, 12),
+            'count' => $this->securityTransactionRepository->count(['depot' => $depot]),
+            'bought' => $all['buy'],
+            'sold' => $all['sell'],
+            'netInvested' => $all['buy'] - $all['sell'],
+            'dividends' => $all['dividend'],
+            'dividends12m' => $year['dividend'],
+            'clearingAccount' => $depot->getClearingAccount(),
         ];
     }
 

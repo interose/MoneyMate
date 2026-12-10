@@ -52,7 +52,8 @@
         </twig:Ui:EmptyState>
     {% else %}
         {# KPIs #}
-        <div class="grid grid-cols-4 gap-3">
+        {% set b = data.bookings %}
+        <div class="grid grid-cols-5 gap-3">
             {% set gain_tone = data.gain is null ? 'default' : (data.gain >= 0 ? 'income' : 'danger') %}
             <twig:Ui:StatCard label="Depot value" value="{{ data.value|money }}"
                 hint="{{ data.change is null ? 'as of ' ~ data.date|date('d.m.Y') : data.change|money(true) ~ ' since ' ~ data.previousDate|date('d.m.') }}" />
@@ -60,8 +61,10 @@
                 hint="{{ data.missingCost ? data.missingCost ~ ' without acquisition price' : 'quantity × acquisition price' }}" />
             <twig:Ui:StatCard label="Unrealized gain" value="{{ data.gain|money(true) }}" tone="{{ gain_tone }}"
                 hint="{{ f.pct(data.gainPercent, true) }} on cost" />
-            <twig:Ui:StatCard label="Positions" value="{{ data.positions|length }}"
-                hint="{{ data.allocation|map(a => a.label ~ ' ' ~ a.weight|round ~ ' %')|join(' · ') }}" />
+            <twig:Ui:StatCard label="Net invested" value="{{ b.count ? b.netInvested|money : '—' }}"
+                hint="{{ b.count ? 'buys − sales · ' ~ b.dividends|money ~ ' dividends' : 'from recognized bookings' }}" />
+            <twig:Ui:StatCard label="Dividends 12 months" value="{{ b.count ? b.dividends12m|money : '—' }}"
+                hint="{{ b.count ? (data.value > 0 ? f.pct(b.dividends12m / data.value * 100) ~ ' of depot value' : '') : 'from recognized bookings' }}" />
         </div>
 
         <div class="grid grid-cols-[1.75fr_1fr] gap-3">
@@ -83,7 +86,7 @@
             <section aria-labelledby="alloc-h" class="flex flex-col gap-3 p-4 rounded-lg border border-mm-border bg-mm-surface">
                 <div class="flex items-center">
                     <h2 id="alloc-h" class="text-[13.5px] font-semibold">Allocation</h2>
-                    <span class="ml-auto text-xs text-mm-muted">by position</span>
+                    <span class="ml-auto text-xs text-mm-muted">{{ data.allocation|map(a => a.label ~ ' ' ~ a.weight|round ~ ' %')|join(' · ') }}</span>
                 </div>
                 <span class="flex h-2.5 rounded-[3px] overflow-hidden" aria-hidden="true">
                     {% for p in data.positions %}<span style="width: {{ p.weight|round(2) }}%; background: {{ palette[loop.index0 % 12] }}"></span>{% endfor %}
@@ -161,8 +164,37 @@
                 </tbody>
             </table>
         </div>
+        {% set type_tones = {buy: 'info', sell: 'warning', dividend: 'success'} %}
+        <section aria-labelledby="bookings-h" class="rounded-lg border border-mm-border bg-mm-surface overflow-hidden">
+            <div class="flex items-center gap-3 pt-3 pb-2.5 px-4">
+                <h2 id="bookings-h" class="text-[13.5px] font-semibold">Bookings</h2>
+                <span class="text-xs text-mm-muted">
+                    recognized by ISIN or WKN in
+                    {% if b.clearingAccount %}{{ b.clearingAccount.account.name }} · {{ b.clearingAccount.description ?: b.clearingAccount.iban }}{% else %}all Girokonten{% endif %}
+                </span>
+                <a href="{{ path('app_settings_account_index') }}" data-turbo-frame="_top" class="ml-auto text-xs text-mm-accent hover:underline">Clearing account →</a>
+            </div>
+            {% for st in b.latest %}
+                {% set incoming = st.type.value != 'buy' %}
+                <div class="grid grid-cols-[72px_88px_minmax(0,1.2fr)_80px_minmax(0,1fr)_110px] items-center gap-2 h-10 px-4 border-t border-mm-grid text-[12.5px]">
+                    <span class="font-num text-[11.5px] text-mm-muted">{{ st.date|date('d.m.Y') }}</span>
+                    <span><twig:Ui:Badge tone="{{ type_tones[st.type.value] }}">{{ st.type.label }}</twig:Ui:Badge></span>
+                    <span class="font-medium truncate">{{ st.security.name }}</span>
+                    <span class="text-right font-num text-xs">{{ st.quantity ? st.quantity|decimal ~ ' pcs' : '' }}</span>
+                    <span class="truncate text-mm-muted" title="{{ st.transaction ? st.transaction.descriptionRaw }}">{{ st.transaction ? st.transaction.name ?: st.transaction.bookingText }}</span>
+                    <span class="text-right font-num text-xs {{ incoming ? 'text-mm-income' }}">{{ (incoming ? st.amount : -st.amount)|money(true) }}</span>
+                </div>
+            {% else %}
+                <p class="px-4 py-3 border-t border-mm-grid text-[12.5px] text-mm-muted">
+                    No bookings recognized yet. They are searched after every fetch; set the clearing account of this depot under Accounts if your buys run over a specific Girokonto.
+                </p>
+            {% endfor %}
+            {% if b.count > b.latest|length %}
+                <p class="px-4 py-2.5 border-t border-mm-border text-xs text-mm-muted">{{ b.latest|length }} of {{ b.count }} bookings</p>
+            {% endif %}
+        </section>
         <p class="text-xs text-mm-muted">
-            Prices and acquisition prices as reported by {{ depot.account.name }}. Returns over time (TTWROR/IRR), dividends and a benchmark need the buy and dividend bookings — that is the next step.
+            Prices and acquisition prices as reported by {{ depot.account.name }}. Returns over time (TTWROR/IRR) and a benchmark come next.
         </p>
     {% endif %}
 </div>

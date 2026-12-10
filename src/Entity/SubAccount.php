@@ -45,6 +45,11 @@ class SubAccount
     #[ORM\OneToOne(mappedBy: 'subaccount', cascade: ['persist', 'remove'])]
     private ?CurrentBalance $currentBalance = null;
 
+    /** Depots only: the Girokonto whose bookings hold the buys, sells and dividends; null searches all Girokonten */
+    #[ORM\ManyToOne(targetEntity: self::class)]
+    #[ORM\JoinColumn(onDelete: 'SET NULL')]
+    private ?SubAccount $clearingAccount = null;
+
     public function __construct()
     {
         $this->transactions = new ArrayCollection();
@@ -193,6 +198,18 @@ class SubAccount
         }
 
         $this->currentBalance = $currentBalance;
+
+        return $this;
+    }
+
+    public function getClearingAccount(): ?SubAccount
+    {
+        return $this->clearingAccount;
+    }
+
+    public function setClearingAccount(?SubAccount $clearingAccount): static
+    {
+        $this->clearingAccount = $clearingAccount;
 
         return $this;
     }

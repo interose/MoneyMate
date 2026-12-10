@@ -28,6 +28,11 @@
                     </div>
                     <p class="mm-help">{{ subAccount.usage.hint }}</p>
                 </div>
+                {% if subAccount.usage.value == 'depot' %}
+                    {{ ui.select(form.clearingAccount, {help: 'Buys, sells and dividends are recognized in its bookings by ISIN or WKN. “All Girokonten” searches every Girokonto.'}) }}
+                {% else %}
+                    {% do form.clearingAccount.setRendered %}
+                {% endif %}
                 <div class="flex flex-col border border-mm-border rounded-md divide-y divide-mm-border">
                     {% for field, text in {main: 'Feeds Transactions and Overview. Only one Girokonto can be main.', enabled: 'Disabled accounts are skipped when fetching.'} %}
                         <label class="flex items-center gap-3.5 py-3 px-3.5 cursor-pointer">

@@ -5,6 +5,7 @@ namespace App\Tests\Controller;
 use App\Config\SubAccountUsage;
 use App\Entity\HoldingSnapshot;
 use App\Entity\StockChampion;
+use App\Lib\Depot\BookingMatcher;
 use App\Lib\Depot\HoldingImporter;
 use App\Tests\Support\AppWebTestCase;
 use App\Tests\Support\TestData;
@@ -52,6 +53,41 @@ class DepotControllerTest extends AppWebTestCase
         self::assertSelectorTextContains('main', '25.660,45 €');
         self::assertSelectorTextContains('main', '1 without acquisition price');
         self::assertSelectorExists('[data-controller="depot-chart"]');
+    }
+
+    public function testRecognizedBookingsFeedInvestedAndDividends(): void
+    {
+        $depot = $this->depot();
+        $giro = $this->data->subAccount($this->data->account('Giro bank'), 'DE11120300000000000077');
+        static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)], $depot);
+        $this->data->transaction($giro, 'Wertpapierkauf', 220500, date: new \DateTime('2023-03-14'), description: 'US5949181045 STK 9');
+        $this->data->transaction($giro, 'Ertragsgutschrift', 641, date: new \DateTime('-1 month'), creditDebit: 'credit', description: 'WKN 870747 Dividende');
+        static::getContainer()->get(BookingMatcher::class)->match($depot);
+
+        $crawler = $this->client->request('GET', '/depot/?account='.$depot->getId());
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('main', 'Net invested');
+        self::assertSelectorTextContains('main', '2.205,00 €');
+        self::assertSelectorTextContains('#bookings-h + span', 'all Girokonten');
+        $bookings = $crawler->filter('section[aria-labelledby="bookings-h"]')->text();
+        self::assertStringContainsString('+6,41 €', $bookings);
+        self::assertStringContainsString('−2.205,00 €', $bookings);
+        self::assertStringContainsString('9 pcs', $bookings);
+    }
+
+    public function testDepotSettingsOfferTheClearingAccount(): void
+    {
+        $depot = $this->depot();
+        $giro = $this->data->subAccount($this->data->account('Giro bank'), 'DE11120300000000000077');
+
+        $crawler = $this->client->request('GET', '/settings/subaccount/'.$depot->getId().'/edit');
+        $form = $crawler->selectButton('Save')->form();
+        $form['sub_account[clearingAccount]']->select((string) $giro->getId());
+        $this->client->submit($form);
+
+        self::assertResponseRedirects('/settings/account/');
+        self::assertSame($giro->getId(), $this->reload($depot)->getClearingAccount()?->getId());
     }
 
     public function testFetchedListingIsStoredAndRedirectsToTheDepot(): void

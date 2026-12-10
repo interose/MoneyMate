@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Config\SubAccountUsage;
 use App\Entity\SubAccount;
+use App\Lib\Depot\BookingMatcher;
 use App\Lib\Depot\HoldingImporter;
 use App\Lib\FinTs\FinTsOperation;
 use App\Lib\FinTs\FinTsSymfonyAdapter;
@@ -42,6 +43,7 @@ class DepotController extends AbstractController
         SubAccount $subAccount,
         FinTsSymfonyAdapter $finTsAdapter,
         HoldingImporter $importer,
+        BookingMatcher $bookingMatcher,
         EntityManagerInterface $entityManager,
         LoggerInterface $logger,
     ): Response {
@@ -65,8 +67,14 @@ class DepotController extends AbstractController
         $stats = $importer->import($holdings, $subAccount);
         $account->setLastFetchedAt(new \DateTimeImmutable());
         $entityManager->flush();
+        $bookings = $bookingMatcher->match($subAccount);
 
-        $this->addFlash('success', sprintf('%d %s fetched.', $stats->positions, 1 === $stats->positions ? 'position' : 'positions'));
+        $this->addFlash('success', sprintf(
+            '%d %s fetched%s.',
+            $stats->positions,
+            1 === $stats->positions ? 'position' : 'positions',
+            $bookings ? sprintf(' · %d new %s recognized', $bookings, 1 === $bookings ? 'booking' : 'bookings') : '',
+        ));
 
         return $this->redirectToRoute('app_depot_index', ['account' => $subAccount->getId()]);
     }

@@ -2,6 +2,8 @@
 
 namespace App\Repository;
 
+use App\Entity\SecurityTransaction;
+use App\Entity\SubAccount;
 use App\Entity\Transaction;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -140,5 +142,39 @@ SQL;
         $row = $this->getEntityManager()->getConnection()->executeQuery($sql, ['from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')])->fetchAssociative();
 
         return ['count' => (int) $row['count'], 'spent' => (int) $row['spent']];
+    }
+
+    /**
+     * Bookings of the given accounts that mention one of the terms (ISIN, WKN) and are not
+     * yet linked to a security transaction. The caller checks word boundaries.
+     *
+     * @param SubAccount[] $accounts
+     * @param string[]     $terms
+     *
+     * @return Transaction[] oldest first
+     */
+    public function findSecurityBookingCandidates(array $accounts, array $terms): array
+    {
+        if ([] === $accounts || [] === $terms) {
+            return [];
+        }
+
+        $qb = $this->createQueryBuilder('t')
+            ->leftJoin(SecurityTransaction::class, 'st', 'ON', 'st.transaction = t')
+            ->andWhere('st.id IS NULL')
+            ->andWhere('t.subAccount IN (:accounts)')
+            ->setParameter('accounts', $accounts)
+            ->orderBy('t.bookingDate', 'ASC')
+            ->addOrderBy('t.id', 'ASC');
+
+        $mentions = $qb->expr()->orX();
+        foreach (array_values($terms) as $i => $term) {
+            foreach (['t.name', 't.description', 't.descriptionRaw', 't.bookingText'] as $field) {
+                $mentions->add($qb->expr()->like($field, ':term'.$i));
+            }
+            $qb->setParameter('term'.$i, '%'.addcslashes($term, '%_').'%');
+        }
+
+        return $qb->andWhere($mentions)->getQuery()->getResult();
     }
 }

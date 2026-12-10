@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Entity\Security;
+use App\Entity\SubAccount;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -33,5 +34,19 @@ class SecurityRepository extends ServiceEntityRepository
         }
 
         return $securities;
+    }
+
+    /**
+     * Securities that were ever in the depot (any snapshot).
+     *
+     * @return Security[]
+     */
+    public function findHeldIn(SubAccount $depot): array
+    {
+        return $this->createQueryBuilder('s')
+            ->andWhere('s.id IN (SELECT IDENTITY(h.security) FROM App\\Entity\\HoldingSnapshot h WHERE h.subAccount = :depot)')
+            ->setParameter('depot', $depot)
+            ->getQuery()
+            ->getResult();
     }
 }

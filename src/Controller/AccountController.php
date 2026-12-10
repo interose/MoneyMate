@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Entity\Account;
 use App\Entity\SubAccount;
+use App\Lib\Depot\BookingMatcher;
 use App\Lib\FinTs\FinTsOperation;
 use App\Lib\FinTs\FinTsSymfonyAdapter;
 use App\Lib\FinTs\TanRequiredException;
@@ -31,6 +32,7 @@ class AccountController extends AbstractController
         SubAccount $subAccount,
         FinTsSymfonyAdapter $finTsAdapter,
         ImportHandler $importHandler,
+        BookingMatcher $bookingMatcher,
         LoggerInterface $logger,
         EntityManagerInterface $entityManager,
     ): Response {
@@ -61,6 +63,7 @@ class AccountController extends AbstractController
         $stats = $importHandler->import($transactions, $subAccount);
         $account->setLastFetchedAt(new \DateTimeImmutable());
         $entityManager->flush();
+        $bookingMatcher->matchAll();
 
         return $this->render('account/fetchStatements.html.twig', $view + [
             'state' => 'done',
