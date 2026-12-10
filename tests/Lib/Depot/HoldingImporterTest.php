@@ -60,6 +60,20 @@ class HoldingImporterTest extends AppWebTestCase
         self::assertSame(['2026-12-01' => 396000 + 300510, '2026-12-02' => 407070], $repository->getValueByDay($depot));
     }
 
+    public function testDepotListingNamesASecurityCreatedFromABooking(): void
+    {
+        $depot = $this->depot();
+        static::getContainer()->get(\App\Lib\Depot\SecurityResolver::class)->resolve('IE00BK5BQT80');
+        $this->em->flush();
+
+        $this->importer()->import([TestData::holding('IE00BK5BQT80', 'A2PKXG', 'VANGUARD FTSE ALL-WORLD U.ETF', 1, 100.0, null)], $depot);
+
+        $security = $this->em->getRepository(Security::class)->findOneBy(['isin' => 'IE00BK5BQT80']);
+        self::assertSame('VANGUARD FTSE ALL-WORLD U.ETF', $security->getName());
+        self::assertSame(SecurityType::ETF, $security->getType());
+        self::assertSame('A2PKXG', $security->getWkn());
+    }
+
     private function depot()
     {
         return $this->data->subAccount($this->data->account(), 'DE11120300000000000001', SubAccountUsage::DEPOT);

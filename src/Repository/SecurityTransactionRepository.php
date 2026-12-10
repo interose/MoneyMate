@@ -19,11 +19,11 @@ class SecurityTransactionRepository extends ServiceEntityRepository
     }
 
     /**
-     * @return SecurityTransaction[] newest first
+     * @return SecurityTransaction[] newest first; ignored ones only when asked for
      */
-    public function findLatest(SubAccount $depot, int $limit): array
+    public function findLatest(SubAccount $depot, ?int $limit = null, bool $withIgnored = false): array
     {
-        return $this->createQueryBuilder('st')
+        $qb = $this->createQueryBuilder('st')
             ->addSelect('s', 't')
             ->join('st.security', 's')
             ->leftJoin('st.transaction', 't')
@@ -31,9 +31,17 @@ class SecurityTransactionRepository extends ServiceEntityRepository
             ->setParameter('depot', $depot)
             ->orderBy('st.date', 'DESC')
             ->addOrderBy('st.id', 'DESC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
+            ->setMaxResults($limit);
+        if (!$withIgnored) {
+            $qb->andWhere('st.ignored = false');
+        }
+
+        return $qb->getQuery()->getResult();
+    }
+
+    public function countActive(SubAccount $depot): int
+    {
+        return $this->count(['depot' => $depot, 'ignored' => false]);
     }
 
     /**
@@ -44,6 +52,7 @@ class SecurityTransactionRepository extends ServiceEntityRepository
         $qb = $this->createQueryBuilder('st')
             ->select('st.type AS type', 'SUM(st.amount) AS total', 'COUNT(st.id) AS n')
             ->andWhere('st.depot = :depot')
+            ->andWhere('st.ignored = false')
             ->setParameter('depot', $depot)
             ->groupBy('st.type');
         if ($since) {

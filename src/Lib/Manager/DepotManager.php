@@ -75,7 +75,7 @@ final class DepotManager
 
         return [
             'latest' => $this->securityTransactionRepository->findLatest($depot, 12),
-            'count' => $this->securityTransactionRepository->count(['depot' => $depot]),
+            'count' => $this->securityTransactionRepository->countActive($depot),
             'bought' => $all['buy'],
             'sold' => $all['sell'],
             'netInvested' => $all['buy'] - $all['sell'],

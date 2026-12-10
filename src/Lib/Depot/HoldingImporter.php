@@ -57,6 +57,10 @@ final class HoldingImporter
             if (null === $security->getWkn() && $holding->getWKN()) {
                 $security->setWkn(trim($holding->getWKN()));
             }
+            // created from a booking with the ISIN as placeholder name: the bank's name wins
+            if ($security->getName() === $isin && trim((string) $holding->getName())) {
+                $security->setName(trim($holding->getName()))->setType(SecurityType::guess($security->getName()));
+            }
 
             $snapshot = $existing[$isin] ?? (new HoldingSnapshot())->setSubAccount($subAccount)->setSecurity($security)->setDate($day);
             unset($existing[$isin]);

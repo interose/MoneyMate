@@ -11,6 +11,9 @@ use Doctrine\ORM\Mapping as ORM;
  * A buy, sell or dividend of a depot position, recognized in a booking of the clearing account.
  * The amount is what left or reached the Girokonto (fees and taxes included), always positive in cents;
  * the type says the direction. Quantity is only known when the booking text names it.
+ *
+ * Without a booking it was entered by hand. A recognized one that turned out wrong is
+ * marked ignored instead of deleted, so the recognition does not pick the booking up again.
  */
 #[ORM\Entity(repositoryClass: SecurityTransactionRepository::class)]
 #[ORM\Index(name: 'idx_security_transaction_date', columns: ['transaction_date'])]
@@ -44,6 +47,9 @@ class SecurityTransaction
 
     #[ORM\Column]
     private ?int $amount = null;
+
+    #[ORM\Column(options: ['default' => false])]
+    private bool $ignored = false;
 
     public function getId(): ?int
     {
@@ -135,5 +141,22 @@ class SecurityTransaction
         $this->amount = $amount;
 
         return $this;
+    }
+
+    public function isIgnored(): bool
+    {
+        return $this->ignored;
+    }
+
+    public function setIgnored(bool $ignored): static
+    {
+        $this->ignored = $ignored;
+
+        return $this;
+    }
+
+    public function isManual(): bool
+    {
+        return null === $this->transaction;
     }
 }

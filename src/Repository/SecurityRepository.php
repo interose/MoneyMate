@@ -37,14 +37,15 @@ class SecurityRepository extends ServiceEntityRepository
     }
 
     /**
-     * Securities that were ever in the depot (any snapshot).
+     * Securities that were ever in the depot: in a snapshot or in one of its bookings.
      *
      * @return Security[]
      */
     public function findHeldIn(SubAccount $depot): array
     {
         return $this->createQueryBuilder('s')
-            ->andWhere('s.id IN (SELECT IDENTITY(h.security) FROM App\\Entity\\HoldingSnapshot h WHERE h.subAccount = :depot)')
+            ->andWhere('s.id IN (SELECT IDENTITY(h.security) FROM App\\Entity\\HoldingSnapshot h WHERE h.subAccount = :depot)
+                OR s.id IN (SELECT IDENTITY(st.security) FROM App\\Entity\\SecurityTransaction st WHERE st.depot = :depot)')
             ->setParameter('depot', $depot)
             ->getQuery()
             ->getResult();

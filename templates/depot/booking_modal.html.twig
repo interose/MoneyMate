@@ -1,0 +1,49 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ booking.id ? 'Edit booking' : 'New booking' }}{% endblock %}
+
+{% block body %}
+{% import 'settings_account/_macros.html.twig' as ui %}
+<turbo-frame id="mdl">
+    {{ form_start(form) }}
+        <twig:Ui:ModalPanel title="{{ booking.id ? 'Edit booking' : 'New booking' }}" subtitle="{{ depot.account.name }}{{ depot.description ? ' · ' ~ depot.description }}" hint="esc close">
+            {% import 'settings_account/_macros.html.twig' as ui %}
+            <div class="flex flex-col gap-4">
+                {% if booking.transaction %}
+                    <div class="px-3 py-2.5 rounded-md border border-mm-border bg-mm-surface-2 text-[12px] text-mm-muted">
+                        Recognized in the booking of {{ booking.transaction.bookingDate|date('d.m.Y') }}:
+                        <span class="text-mm-text">{{ booking.transaction.name }}</span>
+                        <span class="block font-num text-[11.5px] mt-0.5 break-words">{{ booking.transaction.descriptionRaw }}</span>
+                    </div>
+                {% endif %}
+                <div class="grid grid-cols-[180px_minmax(0,1fr)] gap-4">
+                    {{ ui.field(form.isin, {mono: true, attr: {placeholder: 'US5949181045', autofocus: booking.id ? false : true}}) }}
+                    {{ ui.field(form.securityName, {attr: {placeholder: 'from the depot listing if empty'}}) }}
+                </div>
+                <div>
+                    <span class="mm-label">Type</span>
+                    <div role="radiogroup" aria-label="Type" class="inline-flex border border-mm-border rounded-md overflow-hidden">
+                        {% for choice in form.type %}
+                            <label class="cursor-pointer border-r border-mm-border last:border-r-0">
+                                <input type="radio" class="peer sr-only" name="{{ choice.vars.full_name }}" value="{{ choice.vars.value }}" {{ choice.vars.checked ? 'checked' }}>
+                                <span class="h-[30px] px-3 flex items-center text-[12.5px] text-mm-muted peer-checked:bg-mm-accent/15 peer-checked:text-mm-accent peer-checked:font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-mm-accent/40">{{ choice.vars.label }}</span>
+                            </label>
+                            {% do choice.setRendered %}
+                        {% endfor %}
+                    </div>
+                    {% for error in form.type.vars.errors %}<p class="mm-error">{{ error.message }}</p>{% endfor %}
+                </div>
+                <div class="grid grid-cols-3 gap-4">
+                    {{ ui.field(form.date, {mono: true}) }}
+                    {{ ui.field(form.quantity, {mono: true, help: 'empty for dividends'}) }}
+                    {{ ui.field(form.amount, {mono: true, help: 'incl. fees and taxes'}) }}
+                </div>
+            </div>
+            <twig:block name="footer">
+                <twig:Ui:Button variant="secondary" data-action="mdl#close">Cancel</twig:Ui:Button>
+                <twig:Ui:Button type="submit">Save</twig:Ui:Button>
+            </twig:block>
+        </twig:Ui:ModalPanel>
+    {{ form_end(form) }}
+</turbo-frame>
+{% endblock %}

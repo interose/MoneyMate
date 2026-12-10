@@ -3,6 +3,7 @@
 namespace App\Lib\Depot;
 
 use App\Config\SecurityTransactionType;
+use App\Config\SecurityType;
 use App\Config\SubAccountUsage;
 use App\Entity\Security;
 use App\Entity\SecurityTransaction;
@@ -16,15 +17,25 @@ use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Finds the buys, sells and dividends of a depot's positions in the bookings of its clearing
- * account (the main account if none is set) by ISIN or WKN in the booking text. A booking is
- * linked at most once; recognized bookings are never removed again.
+ * account (the main account if none is set) by ISIN or WKN in the booking text. Bookings that
+ * look like securities business and name an unknown ISIN create that security, so positions
+ * sold before the first depot fetch are found as well. A booking is linked at most once;
+ * wrong ones are marked ignored on the bookings page, never removed by the recognition.
  *
- * Direction decides the type: money out is a buy, money in a dividend when the text says so,
- * otherwise a sale. Tax bookings (Vorabpauschale, Steuer) are left out.
+ * Direction and wording decide the type: money out is a buy (Kauf, Wertpapier, Sparplan …),
+ * money in a dividend (Dividende, Ertrag, Ausschüttung …) or a sale (Verkauf, Wertpapiergutschrift …).
+ * Anything else that mentions a security is left out, e.g. tax bookings or the direct debit
+ * that moves money onto the clearing account for a savings plan.
  */
 final class BookingMatcher
 {
     private const DIVIDEND_WORDS = '/dividend|ertrag|aussch(ü|ue)ttung|zinsgutschrift|kupon|coupon|distribution/i';
+    private const SELL_WORDS = '/verkauf|wertpapiergutschrift|r(ü|ue)ckzahlung|tilgung|einl(ö|oe)sung|sale/i';
+    private const BUY_WORDS = '/kauf|wertpapier|sparplan|abrechnung|zeichnung|order|purchase/i';
+    /** Pre-filter for bookings that may name an unknown security (the ISIN check digit decides) */
+    private const SECURITIES_WORDS = ['wertpapier', 'kauf', 'ertrag', 'dividend', 'aussch', 'sparplan', 'stk', 'isin'];
+    /** Booking words stripped when guessing a security name from the text before its ISIN */
+    private const NAME_NOISE = '/\b(wertpapier\w*|wp-?\w*|kauf|verkauf|ertrag\w*|dividende\w*|zins\w*|aussch(ü|ue)ttung\w*|sparplan\w*|gutschrift|abrechnung|order\w*|depot\w*|isin|wkn|stk\.?|st(ü|ue)ck)\b/iu';
     private const SKIP_WORDS = '/vorabpauschale|steuerbuchung|steuerkorrektur|steuererstattung|kapitalertragsteuer\s*nachbelastung|depotgeb(ü|ue)hr/i';
     /** "STK 9" is the usual form, "9 STK" the fallback */
     private const QUANTITY = [
@@ -38,6 +49,7 @@ final class BookingMatcher
         private readonly SecurityRepository $securityRepository,
         private readonly TransactionRepository $transactionRepository,
         private readonly SettingsManager $settingsManager,
+        private readonly SecurityResolver $securityResolver,
     ) {
     }
 
@@ -71,13 +83,20 @@ final class BookingMatcher
             }
         }
 
+        $this->repairNames($securities);
+
         $found = 0;
-        foreach ($this->transactionRepository->findSecurityBookingCandidates($accounts, $terms) as $booking) {
+        foreach ($this->transactionRepository->findSecurityBookingCandidates($accounts, array_merge($terms, self::SECURITIES_WORDS)) as $booking) {
             $text = self::text($booking);
             $security = $this->findMentioned($securities, $text);
-            $type = $security ? self::type($booking, $text) : null;
+            $isins = $security ? [] : SecurityResolver::findIsins($text);
+            $type = $security || $isins ? self::type($booking, $text) : null;
             if (null === $type) {
                 continue;
+            }
+            if (null === $security) {
+                $security = $this->securityResolver->resolve($isins[0], self::nameBefore($booking, $isins[0]));
+                $securities[] = $security;
             }
 
             $this->entityManager->persist((new SecurityTransaction())
@@ -93,6 +112,31 @@ final class BookingMatcher
         $this->entityManager->flush();
 
         return $found;
+    }
+
+    /**
+     * Securities created from a booking keep the ISIN (or, before this check existed, a piece of
+     * booking text like "SVWZ+Zins") as name until a depot listing names them: guess again from
+     * one of their bookings.
+     *
+     * @param Security[] $securities
+     */
+    private function repairNames(array $securities): void
+    {
+        foreach ($securities as $security) {
+            $name = (string) $security->getName();
+            if ($name !== $security->getIsin() && !preg_match('/^[A-Z]{4}\+/', $name)) {
+                continue;
+            }
+            $linked = $this->entityManager->getRepository(SecurityTransaction::class)->createQueryBuilder('st')
+                ->andWhere('st.security = :security')->andWhere('st.transaction IS NOT NULL')
+                ->setParameter('security', $security)->setMaxResults(1)
+                ->getQuery()->getOneOrNullResult();
+            $guess = $linked ? self::nameBefore($linked->getTransaction(), $security->getIsin()) : null;
+            if ($guess) {
+                $security->setName($guess)->setType(SecurityType::guess($guess));
+            }
+        }
     }
 
     /**
@@ -114,8 +158,9 @@ final class BookingMatcher
      */
     private function findMentioned(array $securities, string $text): ?Security
     {
+        // banks glue the ISIN to the words around it ("Kauf ISINIE00BYZK4552ISHS …"); 12 characters are unique enough
         foreach ($securities as $security) {
-            if (self::mentions($text, $security->getIsin())) {
+            if (str_contains(strtoupper($text), $security->getIsin())) {
                 return $security;
             }
         }
@@ -139,10 +184,14 @@ final class BookingMatcher
             return null;
         }
         if ('credit' !== $booking->getCreditDebit()) {
-            return SecurityTransactionType::BUY;
+            return preg_match(self::BUY_WORDS, $text) ? SecurityTransactionType::BUY : null;
         }
 
-        return preg_match(self::DIVIDEND_WORDS, $text) ? SecurityTransactionType::DIVIDEND : SecurityTransactionType::SELL;
+        return match (true) {
+            1 === preg_match(self::DIVIDEND_WORDS, $text) => SecurityTransactionType::DIVIDEND,
+            1 === preg_match(self::SELL_WORDS, $text) => SecurityTransactionType::SELL,
+            default => null,
+        };
     }
 
     /**
@@ -168,6 +217,44 @@ final class BookingMatcher
         }
 
         return is_numeric($number) && (float) $number > 0 ? number_format((float) $number, 6, '.', '') : null;
+    }
+
+    /**
+     * The security name around its ISIN in the booking text: the words before it
+     * ("WERTPAPIERKAUF MICROSOFT CORP. US5949181045 STK 9" → "MICROSOFT CORP."), or after it when
+     * nothing usable is in front ("WP.ABRECHNUNG 0430698640001Kauf ISINIE00BYZK4552ISHS IV.AUTO.+ROBOTIC.ETF"
+     * → "ISHS IV.AUTO.+ROBOTIC.ETF"). Null when neither side has a name.
+     */
+    public static function nameBefore(Transaction $booking, string $isin): ?string
+    {
+        foreach ([$booking->getDescriptionRaw(), $booking->getDescription(), $booking->getName(), $booking->getBookingText()] as $field) {
+            $pos = $field ? stripos($field, $isin) : false;
+            if (false === $pos) {
+                continue;
+            }
+            $before = self::cleanName(substr($field, 0, $pos), fromEnd: true);
+            if (null !== $before) {
+                return $before;
+            }
+            $after = preg_split('/\b(STK|ST(Ü|UE)CK|KURS|ISIN|WKN)\b|[A-Z]{4}\+/iu', substr($field, $pos + strlen($isin)))[0];
+
+            return self::cleanName($after, fromEnd: false);
+        }
+
+        return null;
+    }
+
+    private static function cleanName(string $text, bool $fromEnd): ?string
+    {
+        $text = preg_replace('/\b[A-Z]{4}\+/', ' ', $text);          // SEPA tags like SVWZ+, EREF+
+        $text = preg_replace('/\S*\d{4,}\S*/', ' ', $text);          // reference numbers
+        $text = preg_replace(self::NAME_NOISE, ' ', $text);
+        $text = trim(preg_replace('/\s+/', ' ', $text), " \t-:/,;");
+        if (mb_strlen($text) > 60) {
+            $text = trim($fromEnd ? mb_substr($text, -60) : mb_substr($text, 0, 60));
+        }
+
+        return preg_match('/\p{L}{3}/u', $text) ? $text : null;
     }
 
     private static function text(Transaction $booking): string

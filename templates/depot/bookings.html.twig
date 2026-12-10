@@ -1,0 +1,83 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Depot bookings{% endblock %}
+
+{% block body %}
+{% set type_tones = {buy: 'info', sell: 'warning', dividend: 'success'} %}
+{% set active = bookings|filter(b => not b.ignored) %}
+
+<twig:Ui:PageHeader title="Bookings"
+    subtitle="{{ depot.account.name }}{{ depot.description ? ' · ' ~ depot.description }} · {{ active|length }} {{ active|length == 1 ? 'booking' : 'bookings' }}{{ bookings|length > active|length ? ' · ' ~ (bookings|length - active|length) ~ ' ignored' }}">
+    <twig:block name="actions">
+        <twig:Ui:Button variant="secondary" href="{{ path('app_depot_index', {account: depot.id}) }}">Back to depot</twig:Ui:Button>
+        <twig:Ui:Button href="{{ path('app_depot_booking_new', {id: depot.id}) }}" data-turbo-frame="mdl">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            Add booking
+        </twig:Ui:Button>
+    </twig:block>
+</twig:Ui:PageHeader>
+
+<div class="flex-1 min-h-0 p-5 flex flex-col">
+    <div class="mm-table-wrap flex-1 min-h-0">
+        {% if bookings is empty %}
+            <twig:Ui:EmptyState class="h-full justify-center" title="No bookings yet"
+                text="Buys, sells and dividends are recognized in the clearing account after every fetch. Older ones can be added here by hand." />
+        {% else %}
+            <table class="mm-table table-fixed">
+                <colgroup>
+                    <col class="w-[110px]"><col class="w-[100px]"><col><col class="w-[110px]"><col class="w-[260px]"><col class="w-[130px]"><col class="w-[96px]">
+                </colgroup>
+                <thead>
+                    <tr><th>Date</th><th>Type</th><th>Position</th><th class="num">Pieces</th><th>Source</th><th class="num">Amount</th><th><span class="sr-only">Actions</span></th></tr>
+                </thead>
+                <tbody>
+                    {% for b in bookings %}
+                        {% set incoming = b.type.value != 'buy' %}
+                        <tr {% if b.ignored %}aria-disabled="true"{% endif %}>
+                            <td class="font-num text-[12px] text-mm-muted">{{ b.date|date('d.m.Y') }}</td>
+                            <td><twig:Ui:Badge tone="{{ b.ignored ? 'neutral' : type_tones[b.type.value] }}">{{ b.type.label }}</twig:Ui:Badge></td>
+                            <td>
+                                <span class="flex flex-col gap-0.5 min-w-0">
+                                    <span class="font-medium truncate">{{ b.security.name }}</span>
+                                    <span class="font-num text-[11px] text-mm-muted">{{ b.security.isin }}{{ b.security.wkn ? ' · ' ~ b.security.wkn }}</span>
+                                </span>
+                            </td>
+                            <td class="num">{{ b.quantity ? b.quantity|decimal : '—' }}</td>
+                            <td>
+                                {% if b.ignored %}
+                                    <span class="text-xs text-mm-muted">ignored</span>
+                                {% elseif b.transaction %}
+                                    <span class="block truncate text-[12.5px] text-mm-muted" title="{{ b.transaction.descriptionRaw }}">{{ b.transaction.name ?: b.transaction.bookingText }}</span>
+                                {% else %}
+                                    <span class="text-xs text-mm-muted">entered by hand</span>
+                                {% endif %}
+                            </td>
+                            <td class="num {{ incoming and not b.ignored ? 'text-mm-income' }}">{{ (incoming ? b.amount : -b.amount)|money(true) }}</td>
+                            <td>
+                                <span class="flex items-center justify-end gap-1">
+                                    {% if b.ignored %}
+                                        <form method="post" action="{{ path('app_depot_booking_restore', {id: b.id}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('booking-' ~ b.id) }}">
+                                            <button type="submit" class="text-xs text-mm-muted hover:text-mm-text">Restore</button>
+                                        </form>
+                                    {% else %}
+                                        <a href="{{ path('app_depot_booking_edit', {id: b.id}) }}" data-turbo-frame="mdl" aria-label="Edit booking" class="inline-flex w-7 h-7 items-center justify-center rounded-md text-mm-muted hover:text-mm-text hover:bg-mm-surface-2">
+                                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>
+                                        </a>
+                                        <form method="post" action="{{ path('app_depot_booking_delete', {id: b.id}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('booking-' ~ b.id) }}">
+                                            <button type="submit" aria-label="{{ b.manual ? 'Delete booking' : 'Ignore booking' }}" title="{{ b.manual ? 'Delete' : 'Ignore (stays linked to its bank booking)' }}" class="inline-flex w-7 h-7 items-center justify-center rounded-md text-mm-muted hover:text-mm-danger hover:bg-mm-surface-2">
+                                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                </span>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
