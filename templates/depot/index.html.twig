@@ -2,6 +2,7 @@
 
 {% block title %}Depot{% endblock %}
 
+{% macro irrReason(reason) %}{{ {incomplete: 'bookings incomplete', short: 'less than 90 days', none: 'no bookings yet'}[reason] ?? '' }}{% endmacro %}
 {% macro pct(value, sign = false) %}{% if value is null %}—{% else %}{{ sign ? (value < 0 ? '−' : '+') : (value < 0 ? '−' : '') }}{{ value|abs|number_format(1, ',', '.') }} %{% endif %}{% endmacro %}
 
 {% block body %}
@@ -90,14 +91,16 @@
             {% set gain_tone = data.gain is null ? 'default' : (data.gain >= 0 ? 'income' : 'danger') %}
             <twig:Ui:StatCard label="Depot value" value="{{ data.value|money }}"
                 hint="{{ data.change is null ? 'as of ' ~ data.date|date('d.m.Y') : data.change|money(true) ~ ' since ' ~ data.previousDate|date('d.m.') }}" />
-            <twig:Ui:StatCard label="Cost basis" value="{{ data.cost|money }}"
-                hint="{{ data.missingCost ? data.missingCost ~ ' without acquisition price' : 'quantity × acquisition price' }}" />
             <twig:Ui:StatCard label="Unrealized gain" value="{{ data.gain|money(true) }}" tone="{{ gain_tone }}"
-                hint="{{ f.pct(data.gainPercent, true) }} on cost" />
+                hint="{{ f.pct(data.gainPercent, true) }} on {{ data.cost|money }} cost{{ data.missingCost ? ' · ' ~ data.missingCost ~ ' without acquisition price' }}" />
             <twig:Ui:StatCard label="Net invested" value="{{ b.count ? b.netInvested|money : '—' }}"
                 hint="{{ b.count ? 'buys − sales · ' ~ b.dividends|money ~ ' dividends' : 'from recognized bookings' }}" />
             <twig:Ui:StatCard label="Dividends 12 months" value="{{ b.count ? b.dividends12m|money : '—' }}"
                 hint="{{ b.count ? (data.value > 0 ? f.pct(b.dividends12m / data.value * 100) ~ ' of depot value' : '') : 'from recognized bookings' }}" />
+            {% set r = data.returns %}
+            <twig:Ui:StatCard label="Return p.a." value="{{ r.irr is null ? '—' : f.pct(r.irr, true) }}" tone="{{ r.irr is null ? 'default' : (r.irr >= 0 ? 'income' : 'danger') }}"
+                hint="{{ r.irr is null ? f.irrReason(r.irrReason) : 'IRR since ' ~ r.firstBooking|date('m/Y') }}"
+                title="Money-weighted return from the bookings and today's value" />
         </div>
 
         <div class="grid grid-cols-[1.75fr_1fr] gap-3">
@@ -136,10 +139,10 @@
             </section>
         </div>
 
-        <div class="mm-table-wrap">
+        <div class="mm-table-wrap shrink-0">
             <table class="mm-table table-fixed">
                 <colgroup>
-                    <col><col class="w-[140px]"><col class="w-[120px]"><col class="w-[130px]"><col class="w-[140px]"><col class="w-[130px]">
+                    <col><col class="w-[130px]"><col class="w-[120px]"><col class="w-[130px]"><col class="w-[140px]"><col class="w-[90px]"><col class="w-[130px]">
                 </colgroup>
                 <thead>
                     <tr>
@@ -148,6 +151,7 @@
                         <th class="num">Price / Ø cost</th>
                         <th class="num">Value</th>
                         <th class="num">Gain</th>
+                        <th class="num" title="Return per year (IRR) from the bookings">p.a.</th>
                         <th>Champion</th>
                     </tr>
                 </thead>
@@ -157,7 +161,7 @@
                         <tr>
                             <td class="h-12">
                                 <div class="flex flex-col gap-0.5 min-w-0">
-                                    <span class="font-medium truncate" title="{{ s.name }} · {{ s.isin }}">{{ s.name }}</span>
+                                    <a href="{{ path('app_depot_position', {id: depot.id, isin: s.isin}) }}" data-turbo-frame="_top" class="font-medium truncate hover:underline" title="{{ s.name }} · {{ s.isin }}">{{ s.name }}</a>
                                     <span class="font-num text-[11px] text-mm-muted truncate">{{ s.wkn ?: s.isin }} · {{ p.quantity|decimal }} pcs · {{ s.type.label }}</span>
                                 </div>
                             </td>
@@ -183,6 +187,9 @@
                                         <span class="text-[11px]">{{ f.pct(p.gainPercent, true) }}</span>
                                     </span>
                                 {% endif %}
+                            </td>
+                            <td class="num" title="{{ p.irr is null ? f.irrReason(p.irrReason) }}">
+                                {% if p.irr is null %}<span class="text-mm-muted">—</span>{% else %}<span class="{{ p.irr >= 0 ? 'text-mm-income' : 'text-mm-danger' }}">{{ f.pct(p.irr, true) }}</span>{% endif %}
                             </td>
                             <td>
                                 {% if p.champion and p.champion.comment %}

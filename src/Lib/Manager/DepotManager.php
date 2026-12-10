@@ -3,9 +3,13 @@
 namespace App\Lib\Manager;
 
 use App\Config\SubAccountUsage;
+use App\Config\SecurityTransactionType;
 use App\Entity\HoldingSnapshot;
+use App\Entity\Security;
+use App\Entity\SecurityTransaction;
 use App\Entity\StockChampion;
 use App\Entity\SubAccount;
+use App\Lib\Depot\ReturnCalculator;
 use App\Repository\HoldingSnapshotRepository;
 use App\Repository\SecurityTransactionRepository;
 use App\Repository\StockChampionRepository;
@@ -15,6 +19,9 @@ use App\Repository\SubAccountRepository;
  * Figures of the Depot page: positions from the stored snapshots, buys, sells and dividends
  * from the recognized bookings (no market data yet). "Cost" is quantity × the bank's
  * acquisition price; positions without one count as value but are left out of the gain.
+ *
+ * Returns per year (IRR) come from the bookings plus today's value and are only shown when the
+ * bookings explain the position (see ReturnCalculator::isComplete) and span at least 90 days.
  */
 final class DepotManager
 {
@@ -41,7 +48,13 @@ final class DepotManager
         $champions = $this->champions($snapshots);
 
         $total = array_sum(array_map(static fn (HoldingSnapshot $s): int => $s->getValue(), $snapshots));
-        $positions = array_map(fn (HoldingSnapshot $s): array => $this->position($s, $total, $champions), $snapshots);
+        $bookings = $this->securityTransactionRepository->findLatest($depot);
+        $bySecurity = [];
+        foreach ($bookings as $booking) {
+            $bySecurity[$booking->getSecurity()->getId()][] = $booking;
+        }
+        $positions = array_map(fn (HoldingSnapshot $s): array => $this->position($s, $total, $champions)
+            + $this->returns($bySecurity[$s->getSecurity()->getId()] ?? [], $s->getValue(), $this->cost($s)), $snapshots);
         usort($positions, static fn (array $a, array $b): int => $b['value'] <=> $a['value']);
 
         $withCost = array_filter($positions, static fn (array $p): bool => null !== $p['cost']);
@@ -65,7 +78,89 @@ final class DepotManager
             'history' => array_map(static fn (string $day, int $value): array => ['date' => $day, 'value' => $value], array_keys($history), $history),
             'allocation' => $this->allocationByType($positions, $total),
             'bookings' => $this->bookings($depot),
+            'returns' => $this->returns($bookings, $total, $withCost ? $cost : null),
         ];
+    }
+
+    /**
+     * One position, also one that was sold completely (no value today).
+     */
+    public function buildPosition(SubAccount $depot, Security $security): array
+    {
+        $latestDate = $this->snapshotRepository->findLatestDate($depot);
+        $snapshot = $this->snapshotRepository->findLatestForSecurity($depot, $security);
+        $held = $snapshot && $latestDate && $snapshot->getDate() == $latestDate;
+        $bookings = $this->securityTransactionRepository->findForSecurity($depot, $security);
+        $active = array_values(array_filter($bookings, static fn (SecurityTransaction $b): bool => !$b->isIgnored()));
+        $value = $held ? $snapshot->getValue() : 0;
+        $cost = $held ? $this->cost($snapshot) : null;
+        $depotValue = $latestDate ? array_sum(array_map(static fn (HoldingSnapshot $s): int => $s->getValue(), $this->snapshotRepository->findForDay($depot, $latestDate))) : 0;
+
+        $dividends = $byYear = [];
+        foreach ($active as $booking) {
+            if (SecurityTransactionType::DIVIDEND === $booking->getType()) {
+                $dividends[] = $booking;
+                $year = $booking->getDate()->format('Y');
+                $byYear[$year] = ($byYear[$year] ?? 0) + $booking->getAmount();
+            }
+        }
+        $history = $this->snapshotRepository->getValueByDayForSecurity($depot, $security);
+        $champion = $security->getWkn() ? $this->championRepository->findOneBy(['wkn' => $security->getWkn()]) : null;
+
+        return [
+            'security' => $security,
+            'held' => $held,
+            'snapshot' => $held ? $snapshot : null,
+            'value' => $value,
+            'cost' => $cost,
+            'gain' => null !== $cost ? $value - $cost : null,
+            'gainPercent' => $cost ? ($value - $cost) / $cost * 100 : null,
+            'weight' => $depotValue > 0 ? $value / $depotValue * 100 : 0.0,
+            'dividends' => array_sum(array_map(static fn (SecurityTransaction $b): int => $b->getAmount(), $dividends)),
+            'dividendsByYear' => $byYear,
+            'firstDividend' => $dividends[0] ?? null,
+            'bookings' => array_reverse($bookings),
+            'history' => array_map(static fn (string $day, int $v): array => ['date' => $day, 'value' => $v], array_keys($history), $history),
+            'champion' => $champion,
+        ] + $this->returns($active, $value, $cost);
+    }
+
+    /**
+     * IRR and total return from the bookings; reason says why the IRR is missing
+     * (incomplete | short | none).
+     *
+     * @param SecurityTransaction[] $bookings
+     *
+     * @return array{irr: ?float, irrReason: ?string, complete: bool, totalReturn: ?int, firstBooking: ?\DateTimeImmutable}
+     */
+    private function returns(array $bookings, int $value, ?int $cost): array
+    {
+        $bookings = array_values(array_filter($bookings, static fn (SecurityTransaction $b): bool => !$b->isIgnored()));
+        $complete = ReturnCalculator::isComplete($bookings, $cost);
+        $flows = ReturnCalculator::cashFlows($bookings, $value, new \DateTimeImmutable('today'));
+        $irr = $complete && ReturnCalculator::spanDays($flows) >= ReturnCalculator::MIN_DAYS ? ReturnCalculator::irr($flows) : null;
+        $reason = match (true) {
+            null !== $irr => null,
+            [] === $bookings => 'none',
+            !$complete => 'incomplete',
+            default => 'short',
+        };
+
+        return [
+            'irr' => null !== $irr ? $irr * 100 : null,
+            'irrReason' => $reason,
+            'complete' => $complete,
+            // value + everything paid out − everything paid in; only sound with complete bookings
+            'totalReturn' => $complete ? array_sum(array_column($flows, 1)) : null,
+            'firstBooking' => $flows ? $flows[0][0] : null,
+        ];
+    }
+
+    private function cost(HoldingSnapshot $snapshot): ?int
+    {
+        return null !== $snapshot->getAcquisitionPrice()
+            ? (int) round((float) $snapshot->getQuantity() * (float) $snapshot->getAcquisitionPrice() * 100)
+            : null;
     }
 
     private function bookings(SubAccount $depot): array
@@ -92,9 +187,7 @@ final class DepotManager
     {
         $security = $snapshot->getSecurity();
         $value = $snapshot->getValue();
-        $cost = null !== $snapshot->getAcquisitionPrice()
-            ? (int) round((float) $snapshot->getQuantity() * (float) $snapshot->getAcquisitionPrice() * 100)
-            : null;
+        $cost = $this->cost($snapshot);
 
         return [
             'security' => $security,

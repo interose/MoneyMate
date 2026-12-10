@@ -43,6 +43,21 @@ class DepotBookingControllerTest extends AppWebTestCase
         self::assertSelectorTextContains('table.mm-table', '−612,40 €');
     }
 
+    public function testAddFromThePositionPagePrefillsTheIsinAndReturnsThere(): void
+    {
+        $depot = $this->depot();
+        $back = '/depot/'.$depot->getId().'/position/US5949181045';
+
+        $crawler = $this->client->request('GET', '/depot/'.$depot->getId().'/bookings/new?isin=US5949181045&back='.urlencode($back));
+        $form = $crawler->selectButton('Save')->form();
+        self::assertSame('US5949181045', $form['security_transaction[isin]']->getValue());
+
+        $form->setValues(['security_transaction[type]' => 'dividend', 'security_transaction[amount]' => '6.41']);
+        $this->client->submit($form);
+
+        self::assertResponseRedirects($back);
+    }
+
     public function testInvalidIsinIsRejected(): void
     {
         $depot = $this->depot();

@@ -20,7 +20,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
  * A buy, sell or dividend of a depot, entered or corrected by hand. The security is chosen by
- * ISIN (created if unknown); its name can be fixed here too.
+ * ISIN (created if unknown); its name can be fixed here too. Option "isin" prefills a new one.
  */
 class SecurityTransactionType extends AbstractType
 {
@@ -32,7 +32,7 @@ class SecurityTransactionType extends AbstractType
             ->add('isin', TextType::class, [
                 'label' => 'ISIN',
                 'mapped' => false,
-                'data' => $security?->getIsin(),
+                'data' => $security?->getIsin() ?? $options['isin'],
                 'empty_data' => '',
                 'constraints' => [
                     new NotBlank(),
@@ -86,6 +86,8 @@ class SecurityTransactionType extends AbstractType
         $resolver->setDefaults([
             'data_class' => SecurityTransaction::class,
             'attr' => ['novalidate' => true],
+            'isin' => null,
         ]);
+        $resolver->setAllowedTypes('isin', ['null', 'string']);
     }
 }

@@ -31,13 +31,17 @@ class DepotBookingController extends AbstractController
         ]);
     }
 
+    /**
+     * ?isin= prefills the security (from a position page), ?back= returns there after saving.
+     */
     #[Route('/{id}/bookings/new', name: 'app_depot_booking_new', methods: ['GET', 'POST'])]
     public function new(Request $request, SubAccount $depot, DepotBookingManager $manager): Response
     {
         $this->assertDepot($depot);
         $booking = (new SecurityTransaction())->setDate(new \DateTimeImmutable('today'));
         $form = $this->createForm(SecurityTransactionType::class, $booking, [
-            'action' => $this->generateUrl('app_depot_booking_new', ['id' => $depot->getId()]),
+            'action' => $this->generateUrl('app_depot_booking_new', ['id' => $depot->getId()] + $this->passOn($request)),
+            'isin' => strtoupper($request->query->getString('isin')) ?: null,
         ]);
 
         return $this->handle($request, $form, $depot, $booking, $manager, 'Booking added.');
@@ -47,7 +51,7 @@ class DepotBookingController extends AbstractController
     public function edit(Request $request, SecurityTransaction $booking, DepotBookingManager $manager): Response
     {
         $form = $this->createForm(SecurityTransactionType::class, $booking, [
-            'action' => $this->generateUrl('app_depot_booking_edit', ['id' => $booking->getId()]),
+            'action' => $this->generateUrl('app_depot_booking_edit', ['id' => $booking->getId()] + $this->passOn($request)),
         ]);
 
         return $this->handle($request, $form, $booking->getDepot(), $booking, $manager, 'Booking saved.');
@@ -61,7 +65,7 @@ class DepotBookingController extends AbstractController
             $this->addFlash('success', $deleted ? 'Booking deleted.' : 'Booking ignored. It stays linked to its bank booking and can be restored.');
         }
 
-        return $this->redirectToRoute('app_depot_bookings', ['id' => $booking->getDepot()->getId()], Response::HTTP_SEE_OTHER);
+        return $this->back($request, $booking->getDepot());
     }
 
     #[Route('/booking/{id}/restore', name: 'app_depot_booking_restore', methods: ['POST'])]
@@ -72,7 +76,7 @@ class DepotBookingController extends AbstractController
             $this->addFlash('success', 'Booking restored.');
         }
 
-        return $this->redirectToRoute('app_depot_bookings', ['id' => $booking->getDepot()->getId()], Response::HTTP_SEE_OTHER);
+        return $this->back($request, $booking->getDepot());
     }
 
     private function handle(Request $request, FormInterface $form, SubAccount $depot, SecurityTransaction $booking, DepotBookingManager $manager, string $message): Response
@@ -82,7 +86,7 @@ class DepotBookingController extends AbstractController
             $manager->save($depot, $booking, $form->get('isin')->getData(), $form->get('securityName')->getData());
             $this->addFlash('success', $message);
 
-            return $this->redirectToRoute('app_depot_bookings', ['id' => $depot->getId()], Response::HTTP_SEE_OTHER);
+            return $this->back($request, $depot);
         }
 
         return $this->render('depot/booking_modal.html.twig', [
@@ -90,6 +94,27 @@ class DepotBookingController extends AbstractController
             'booking' => $booking,
             'depot' => $depot,
         ]);
+    }
+
+    /**
+     * The page to return to: ?back= (or a posted "back") if it is a depot page, else the bookings list.
+     */
+    private function back(Request $request, SubAccount $depot): Response
+    {
+        $back = $request->request->get('back') ?? $request->query->get('back');
+        if (is_string($back) && preg_match('#^/depot/\d+/(bookings|position/[A-Z0-9]{12})$#', $back)) {
+            return $this->redirect($back, Response::HTTP_SEE_OTHER);
+        }
+
+        return $this->redirectToRoute('app_depot_bookings', ['id' => $depot->getId()], Response::HTTP_SEE_OTHER);
+    }
+
+    /**
+     * @return array<string, string> query parameters a form keeps in its action URL
+     */
+    private function passOn(Request $request): array
+    {
+        return array_filter(['back' => $request->query->getString('back')]);
     }
 
     private function assertDepot(SubAccount $subAccount): void

@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Config\SecurityTransactionType;
+use App\Entity\Security;
 use App\Entity\SecurityTransaction;
 use App\Entity\SubAccount;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -66,5 +67,23 @@ class SecurityTransactionRepository extends ServiceEntityRepository
         }
 
         return $sums;
+    }
+
+    /**
+     * @return SecurityTransaction[] of one position, oldest first, ignored ones included
+     */
+    public function findForSecurity(SubAccount $depot, Security $security): array
+    {
+        return $this->createQueryBuilder('st')
+            ->addSelect('t')
+            ->leftJoin('st.transaction', 't')
+            ->andWhere('st.depot = :depot')
+            ->andWhere('st.security = :security')
+            ->setParameter('depot', $depot)
+            ->setParameter('security', $security)
+            ->orderBy('st.date', 'ASC')
+            ->addOrderBy('st.id', 'ASC')
+            ->getQuery()
+            ->getResult();
     }
 }

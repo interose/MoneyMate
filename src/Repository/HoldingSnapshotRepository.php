@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Entity\HoldingSnapshot;
+use App\Entity\Security;
 use App\Entity\SubAccount;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -64,6 +65,26 @@ class HoldingSnapshotRepository extends ServiceEntityRepository
         $values = [];
         foreach ($rows as $row) {
             $values[$row['day']->format('Y-m-d')] = (int) $row['total'];
+        }
+
+        return $values;
+    }
+
+    public function findLatestForSecurity(SubAccount $subAccount, Security $security): ?HoldingSnapshot
+    {
+        return $this->findOneBy(['subAccount' => $subAccount, 'security' => $security], ['date' => 'DESC']);
+    }
+
+    /**
+     * Value of one position per day.
+     *
+     * @return array<string, int> cents, keyed by Y-m-d, oldest first
+     */
+    public function getValueByDayForSecurity(SubAccount $subAccount, Security $security): array
+    {
+        $values = [];
+        foreach ($this->findBy(['subAccount' => $subAccount, 'security' => $security], ['date' => 'ASC']) as $snapshot) {
+            $values[$snapshot->getDate()->format('Y-m-d')] = $snapshot->getValue();
         }
 
         return $values;

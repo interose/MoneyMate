@@ -140,6 +140,55 @@ class DepotControllerTest extends AppWebTestCase
         self::assertSame($clearing->getId(), $bookings[0]->getTransaction()->getSubAccount()->getId());
     }
 
+    public function testPositionPageWithCompleteBookingsShowsTheReturn(): void
+    {
+        $depot = $this->depot();
+        $giro = $this->data->subAccount($this->data->account('Giro bank'), 'DE11120300000000000077');
+        $this->data->setMain($giro);
+        static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)], $depot);
+        $this->data->transaction($giro, 'Wertpapierkauf', 220500, date: new \DateTime('-3 years'), description: 'US5949181045 STK 9');
+        $this->data->transaction($giro, 'Ertragsgutschrift', 641, date: new \DateTime('-1 month'), creditDebit: 'credit', description: 'US5949181045 Dividende');
+        static::getContainer()->get(BookingMatcher::class)->match($depot);
+
+        $crawler = $this->client->request('GET', '/depot/'.$depot->getId().'/position/US5949181045');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('main h1', 'Microsoft');
+        self::assertSelectorTextContains('main', '+1.865,70 €');
+        self::assertSelectorTextContains('main', '6,41 €');
+        self::assertSelectorTextContains('main', '+1.872,11 €', 'total return: value + dividends − buys');
+        self::assertMatchesRegularExpression('/\+2[0-9],[0-9] %/', $crawler->filter('main')->text(), 'IRR around 22 % p.a.');
+        self::assertCount(2, $crawler->filter('section[aria-labelledby="bk-h"] a[aria-label="Edit booking"]'));
+
+        $crawler = $this->client->request('GET', '/depot/?account='.$depot->getId());
+        self::assertSelectorExists('a[href="/depot/'.$depot->getId().'/position/US5949181045"]');
+    }
+
+    public function testPositionWithIncompleteBookingsExplainsTheMissingReturn(): void
+    {
+        $depot = $this->depot();
+        $giro = $this->data->subAccount($this->data->account('Giro bank'), 'DE11120300000000000077');
+        $this->data->setMain($giro);
+        static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)], $depot);
+        $this->data->transaction($giro, 'Wertpapierkauf', 50000, date: new \DateTime('-6 months'), description: 'US5949181045 STK 2');
+        static::getContainer()->get(BookingMatcher::class)->match($depot);
+
+        $this->client->request('GET', '/depot/'.$depot->getId().'/position/US5949181045');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('main', 'bookings incomplete');
+        self::assertSelectorTextContains('[role="status"]', 'don’t cover the cost basis');
+    }
+
+    public function testUnknownPositionIsNotFound(): void
+    {
+        $depot = $this->depot();
+
+        $this->client->request('GET', '/depot/'.$depot->getId().'/position/US5949181045');
+
+        self::assertResponseStatusCodeSame(404);
+    }
+
     public function testFetchIsOnlyOfferedForDepots(): void
     {
         $checking = $this->data->subAccount($this->data->account());

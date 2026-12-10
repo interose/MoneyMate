@@ -13,6 +13,7 @@ use App\Lib\FinTs\TanRequiredException;
 use App\Lib\Manager\DepotManager;
 use App\Lib\Manager\SettingsManager;
 use App\Lib\Transaction\ImportHandler;
+use App\Repository\SecurityRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -37,6 +38,21 @@ class DepotController extends AbstractController
             'depots' => $depots,
             'depot' => $depot,
             'data' => $depot ? $depotManager->build($depot) : null,
+        ]);
+    }
+
+    #[Route('/{id}/position/{isin}', name: 'app_depot_position', methods: ['GET'], requirements: ['isin' => '[A-Z]{2}[A-Z0-9]{9}[0-9]'])]
+    public function position(SubAccount $subAccount, string $isin, DepotManager $depotManager, SecurityRepository $securityRepository): Response
+    {
+        $this->assertDepot($subAccount);
+        $security = $securityRepository->findOneBy(['isin' => $isin]);
+        if (null === $security || !in_array($security, $securityRepository->findHeldIn($subAccount), true)) {
+            throw $this->createNotFoundException('This security was never in the depot.');
+        }
+
+        return $this->render('depot/position.html.twig', [
+            'depot' => $subAccount,
+            'p' => $depotManager->buildPosition($subAccount, $security),
         ]);
     }
 

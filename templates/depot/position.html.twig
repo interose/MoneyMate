@@ -1,0 +1,155 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ p.security.name }} · Depot{% endblock %}
+
+{% macro pct(value, sign = false) %}{% if value is null %}—{% else %}{{ sign ? (value < 0 ? '−' : '+') : (value < 0 ? '−' : '') }}{{ value|abs|number_format(1, ',', '.') }} %{% endif %}{% endmacro %}
+
+{% block body %}
+{% import _self as f %}
+{% set s = p.security %}
+{% set snap = p.snapshot %}
+{% set here = path('app_depot_position', {id: depot.id, isin: s.isin}) %}
+{% set type_tones = {buy: 'info', sell: 'warning', dividend: 'success'} %}
+{% set reasons = {
+    incomplete: 'The recorded buys don’t cover the cost basis yet. Add older buys or import the history.',
+    short: 'The bookings span less than 90 days.',
+    none: 'No bookings yet.',
+} %}
+{% set rec_styles = {
+    'Kaufen':      'bg-mm-income text-mm-on-accent',
+    'Nachkauf':    'bg-mm-accent/15 text-mm-accent',
+    'Halten':      'bg-mm-surface-2 text-mm-text',
+    'Halten, ATH': 'bg-mm-surface-2 text-mm-text',
+    'Keine Käufe': 'text-mm-muted ring-1 ring-inset ring-mm-border',
+} %}
+
+<header class="h-14 shrink-0 flex items-center gap-2.5 px-5 border-b border-mm-border">
+    <a href="{{ path('app_depot_index', {account: depot.id}) }}" class="text-mm-muted hover:text-mm-text">Depot</a>
+    <span class="text-mm-muted" aria-hidden="true">›</span>
+    <h1 class="mr-2 text-[17px] font-semibold tracking-[-.01em] truncate">{{ s.name }}</h1>
+    <span class="font-num text-[11.5px] text-mm-muted whitespace-nowrap">{{ s.wkn ? 'WKN ' ~ s.wkn ~ ' · ' }}{{ s.isin }} · {{ s.type.label }}</span>
+    {% if not p.held %}<twig:Ui:Badge>sold</twig:Ui:Badge>{% endif %}
+    <div class="ml-auto flex items-center gap-2.5">
+        <twig:Ui:Button href="{{ path('app_depot_booking_new', {id: depot.id, isin: s.isin, back: here}) }}" data-turbo-frame="mdl">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            Add booking
+        </twig:Ui:Button>
+    </div>
+</header>
+
+<div class="flex-1 min-h-0 overflow-y-auto py-[18px] px-5 flex flex-col gap-4">
+    {# KPIs #}
+    <div class="grid grid-cols-5 gap-3">
+        <twig:Ui:StatCard label="Position value" value="{{ p.held ? p.value|money : '—' }}"
+            hint="{{ p.held ? snap.quantity|decimal ~ ' pcs × ' ~ snap.price|decimal(2) ~ (snap.currency and snap.currency != 'EUR' ? ' ' ~ snap.currency : ' €') : 'no longer in the depot' }}" />
+        <twig:Ui:StatCard label="Gain on cost" value="{{ p.gain|money(true) }}" tone="{{ p.gain is null ? 'default' : (p.gain >= 0 ? 'income' : 'danger') }}"
+            hint="{{ p.gain is null ? 'no acquisition price from the bank' : f.pct(p.gainPercent, true) ~ ' on Ø ' ~ snap.acquisitionPrice|decimal(2) }}" />
+        <twig:Ui:StatCard label="Dividends received" value="{{ p.dividends|money }}"
+            hint="{{ p.firstDividend ? 'since ' ~ p.firstDividend.date|date('d.m.Y') : 'none recorded' }}" />
+        <twig:Ui:StatCard label="Total return" value="{{ p.totalReturn is null ? '—' : p.totalReturn|money(true) }}" tone="{{ p.totalReturn is null ? 'default' : (p.totalReturn >= 0 ? 'income' : 'danger') }}"
+            hint="{{ p.totalReturn is null ? 'needs complete bookings' : 'value + sales + dividends − buys' }}" />
+        <twig:Ui:StatCard label="Return p.a." value="{{ p.irr is null ? '—' : f.pct(p.irr, true) }}" tone="{{ p.irr is null ? 'default' : (p.irr >= 0 ? 'income' : 'danger') }}"
+            hint="{{ p.irr is null ? {incomplete: 'bookings incomplete', short: 'less than 90 days', none: 'no bookings yet'}[p.irrReason] : 'IRR since ' ~ p.firstBooking|date('m/Y') ~ ' · ' ~ f.pct(p.weight) ~ ' of depot' }}" />
+    </div>
+
+    {% if p.irr is null and p.irrReason == 'incomplete' %}
+        <twig:Ui:Notice tone="warning">{{ reasons.incomplete }}</twig:Ui:Notice>
+    {% endif %}
+
+    <div class="grid grid-cols-[2fr_1fr] gap-3">
+        <section aria-labelledby="value-h" class="flex flex-col gap-3 p-4 rounded-lg border border-mm-border bg-mm-surface min-w-0">
+            <div class="flex items-center gap-4">
+                <h2 id="value-h" class="text-[13.5px] font-semibold">Position value</h2>
+                <span class="ml-auto text-xs text-mm-muted">one point per fetch day{{ p.history ? ' · since ' ~ (p.history|first).date|date('d.m.Y') }}</span>
+            </div>
+            {% if p.history|length > 1 %}
+                <div class="h-[230px]" data-controller="depot-chart"
+                     data-depot-chart-points-value="{{ p.history|map(h => {date: h.date, value: h.value / 100})|json_encode }}"></div>
+            {% else %}
+                <p class="h-[230px] flex items-center justify-center text-[12.5px] text-mm-muted text-center px-8">
+                    The chart starts with the second fetch day. A price history before that needs market data (a later step).
+                </p>
+            {% endif %}
+        </section>
+
+        <section aria-labelledby="champ-h" class="flex flex-col gap-3 p-4 rounded-lg border border-mm-border bg-mm-surface min-w-0">
+            <div class="flex items-center gap-2">
+                <h2 id="champ-h" class="flex-1 text-[13.5px] font-semibold">Champion</h2>
+                {% if p.champion %}<a href="{{ path('app_stock_index', {query: s.wkn}) }}" class="text-xs text-mm-accent hover:underline">Stock Champions →</a>{% endif %}
+            </div>
+            {% set c = p.champion %}
+            {% if c %}
+                <div class="flex flex-wrap gap-1.5">
+                    {% if c.comment %}<span class="inline-flex items-center h-[22px] px-2 rounded text-xs font-medium {{ rec_styles[c.comment] ?? 'bg-mm-surface-2 text-mm-text' }}">{{ c.comment }}</span>{% endif %}
+                    {% if c.trend %}<span class="inline-flex items-center h-[22px] px-2 rounded text-xs font-medium bg-mm-surface-2 text-mm-text">{{ c.trend }}</span>{% endif %}
+                </div>
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-2.5">
+                    {% for item in [
+                        {label: 'geoPAK10', value: c.geoPak10 is null ? '—' : c.geoPak10|number_format(2, ',', '.') ~ ' %'},
+                        {label: 'Profit consistency', value: c.profitConsistency ?? '—'},
+                        {label: 'Loss ratio', value: c.lossRatio is null ? '—' : c.lossRatio|number_format(2, ',', '.')},
+                        {label: 'vs GD200', value: c.vsGd200 is null ? '—' : f.pct(c.vsGd200, true)},
+                        {label: 'Dividend yield', value: c.dividendYield is null ? '—' : c.dividendYield|number_format(2, ',', '.') ~ ' %'},
+                        {label: 'Industry', value: c.industry ?: '—'},
+                    ] %}
+                        <div class="flex flex-col gap-0.5 min-w-0">
+                            <dt class="text-[11px] text-mm-muted">{{ item.label }}</dt>
+                            <dd class="font-num text-[12.5px] truncate">{{ item.value }}</dd>
+                        </div>
+                    {% endfor %}
+                </dl>
+            {% else %}
+                <p class="text-[12.5px] text-mm-muted">{{ s.wkn ? 'Not on the Champions list.' : 'No WKN known yet, so it can’t be matched with the Champions list.' }}</p>
+            {% endif %}
+        </section>
+    </div>
+
+    <div class="grid grid-cols-[2fr_1fr] gap-3">
+        <section aria-labelledby="bk-h" class="rounded-lg border border-mm-border bg-mm-surface overflow-hidden min-w-0">
+            <div class="flex items-center gap-3 pt-3 pb-2.5 px-4">
+                <h2 id="bk-h" class="text-[13.5px] font-semibold">Bookings</h2>
+                <span class="text-xs text-mm-muted">{{ p.bookings|length }} · newest first</span>
+                <a href="{{ path('app_depot_bookings', {id: depot.id}) }}" class="ml-auto text-xs text-mm-accent hover:underline">All bookings →</a>
+            </div>
+            {% for b in p.bookings %}
+                {% set incoming = b.type.value != 'buy' %}
+                <div class="grid grid-cols-[92px_84px_80px_minmax(0,1fr)_110px_32px] items-center gap-2 h-10 px-4 border-t border-mm-grid text-[12.5px] {{ b.ignored ? 'opacity-50' }}">
+                    <span class="font-num text-[11.5px] text-mm-muted">{{ b.date|date('d.m.Y') }}</span>
+                    <span><twig:Ui:Badge tone="{{ b.ignored ? 'neutral' : type_tones[b.type.value] }}">{{ b.type.label }}</twig:Ui:Badge></span>
+                    <span class="text-right font-num text-xs">{{ b.quantity ? b.quantity|decimal ~ ' pcs' : '' }}</span>
+                    <span class="truncate text-mm-muted" title="{{ b.transaction ? b.transaction.descriptionRaw }}">{{ b.ignored ? 'ignored' : (b.transaction ? b.transaction.name ?: b.transaction.bookingText : 'entered by hand') }}</span>
+                    <span class="text-right font-num text-xs {{ incoming and not b.ignored ? 'text-mm-income' }}">{{ (incoming ? b.amount : -b.amount)|money(true) }}</span>
+                    <a href="{{ path('app_depot_booking_edit', {id: b.id, back: here}) }}" data-turbo-frame="mdl" aria-label="Edit booking" class="inline-flex w-7 h-7 items-center justify-center rounded-md text-mm-muted hover:text-mm-text hover:bg-mm-surface-2">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>
+                    </a>
+                </div>
+            {% else %}
+                <p class="px-4 py-3 border-t border-mm-grid text-[12.5px] text-mm-muted">{{ reasons.none }} Buys, sells and dividends are recognized in the clearing account after every fetch.</p>
+            {% endfor %}
+        </section>
+
+        <section aria-labelledby="div-h" class="flex flex-col gap-3 p-4 rounded-lg border border-mm-border bg-mm-surface min-w-0">
+            <div class="flex items-center">
+                <h2 id="div-h" class="text-[13.5px] font-semibold">Dividends per year</h2>
+                <span class="ml-auto text-xs text-mm-muted">{{ p.dividends|money }} in total</span>
+            </div>
+            {% if p.dividendsByYear is empty %}
+                <p class="text-[12.5px] text-mm-muted">No dividends recorded.</p>
+            {% else %}
+                {% set max = max(p.dividendsByYear) %}
+                <div class="flex items-end gap-3 h-[150px] px-1 border-b border-mm-border">
+                    {% for year, amount in p.dividendsByYear %}
+                        <div class="flex-1 flex flex-col items-center justify-end gap-1 h-full">
+                            <span class="font-num text-[11px]">{{ (amount / 100)|number_format(2, ',', '.') }}</span>
+                            <span class="w-full rounded-t-sm bg-rainbow-7" style="height: {{ max(2, (amount / max * 110)|round) }}px"></span>
+                        </div>
+                    {% endfor %}
+                </div>
+                <div class="flex gap-3 px-1 -mt-1.5">
+                    {% for year, amount in p.dividendsByYear %}<span class="flex-1 text-center font-num text-[10.5px] text-mm-muted">{{ year }}</span>{% endfor %}
+                </div>
+            {% endif %}
+        </section>
+    </div>
+</div>
+{% endblock %}
