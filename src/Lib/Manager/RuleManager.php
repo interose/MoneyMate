@@ -24,6 +24,7 @@ final class RuleManager implements ResetInterface
         private readonly TransactionRepository $transactionRepository,
         private readonly RuleMatcher $matcher,
         private readonly EntityManagerInterface $entityManager,
+        private readonly SettingsManager $settingsManager,
     ) {
     }
 
@@ -118,7 +119,10 @@ final class RuleManager implements ResetInterface
      */
     private function getTransactions(): array
     {
-        return $this->transactions ??= $this->transactionRepository->findSinceWithCategory(
+        $main = $this->settingsManager->getMainAccount();
+
+        return $this->transactions ??= null === $main ? [] : $this->transactionRepository->findSinceWithCategory(
+            $main,
             new \DateTimeImmutable(sprintf('-%d months', self::TEST_MONTHS))
         );
     }

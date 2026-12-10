@@ -33,6 +33,7 @@ class CategoryControllerTest extends AppWebTestCase
     public function testSpendingOfTheMonthAgainstTheBudget(): void
     {
         $sub = $this->data->subAccount($this->data->account());
+        $this->data->setMain($sub);
         $group = $this->data->group('Spent test', 10000);
         $category = $this->data->category('Spent category', $group);
         $this->data->transaction($sub, 'Shop', 12345, $category);
@@ -67,6 +68,7 @@ class CategoryControllerTest extends AppWebTestCase
     public function testUsedCategoryAndNonEmptyGroupAreNotDeleted(): void
     {
         $sub = $this->data->subAccount($this->data->account());
+        $this->data->setMain($sub);
         $group = $this->data->group('Protected group');
         $category = $this->data->category('Used category', $group);
         $this->data->transaction($sub, 'Shop', 100, $category);

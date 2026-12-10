@@ -21,6 +21,7 @@ final class CategoryManager
     public function __construct(
         private readonly CategoryGroupRepository $groupRepository,
         private readonly CategoryRepository $categoryRepository,
+        private readonly SettingsManager $settingsManager,
     ) {
     }
 
@@ -38,7 +39,9 @@ final class CategoryManager
     public function overview(): array
     {
         $month = new \DateTimeImmutable('first day of this month midnight');
-        $spentByMonth = $this->categoryRepository->getSpentByMonth(
+        $main = $this->settingsManager->getMainAccount();
+        $spentByMonth = null === $main ? [] : $this->categoryRepository->getSpentByMonth(
+            $main,
             $month->modify(sprintf('-%d months', self::AVERAGE_MONTHS)),
             $month->modify('+1 month'),
         );

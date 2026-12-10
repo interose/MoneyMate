@@ -36,7 +36,7 @@ class SubAccountType extends AbstractType
                 'label' => 'Clearing account',
                 'class' => SubAccount::class,
                 'required' => false,
-                'placeholder' => 'All Girokonten',
+                'placeholder' => 'Main account',
                 'query_builder' => fn (EntityRepository $repository) => $repository->createQueryBuilder('s')
                     ->join('s.account', 'a')
                     ->andWhere('s.usage = :checking')

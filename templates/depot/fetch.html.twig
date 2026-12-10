@@ -1,9 +1,10 @@
 {#
-    Replaces the depot content while holdings are fetched.
+    Replaces the depot content while holdings (and the clearing account) are fetched.
     state: tan | error (a successful fetch redirects to the depot page)
+    bank: the bank connection that asks for the TAN; resumeUrl: the step to continue with
 #}
-{% set account = subAccount.account %}
-{% set self_url = path('app_depot_fetch', {id: subAccount.id}) %}
+{% set account = bank %}
+{% set self_url = resumeUrl ?? path('app_depot_fetch', {id: subAccount.id}) %}
 {% set back_url = path('app_depot_index', {account: subAccount.id}) %}
 
 <turbo-frame id="depot-content" class="flex-1 min-h-0 flex flex-col">
@@ -11,7 +12,7 @@
         <section class="w-[600px] max-w-full bg-mm-bg border border-mm-border rounded-xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,.25)]">
             <div class="flex items-center gap-2.5 py-3 px-[18px] border-b border-mm-border text-xs text-mm-muted">
                 <span class="w-[22px] h-[22px] rounded-[5px] border border-mm-border bg-mm-surface-2 flex items-center justify-center font-num text-[9px] text-mm-text uppercase" aria-hidden="true">{{ account.name|slice(0, 2) }}</span>
-                <span>Fetching holdings · <strong class="text-mm-text font-medium">{{ account.name }}{% if subAccount.description %} · {{ subAccount.description }}{% endif %}</strong></span>
+                <span>Fetching depot · <strong class="text-mm-text font-medium">{{ account.name }}{% if bank == subAccount.account and subAccount.description %} · {{ subAccount.description }}{% endif %}</strong></span>
             </div>
 
             {% if state == 'tan' %}
@@ -22,7 +23,7 @@
                         <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>
                     </div>
                     <div class="flex-1 min-w-0 flex flex-col gap-2">
-                        <h2 class="text-base font-semibold">Fetching holdings failed</h2>
+                        <h2 class="text-base font-semibold">{{ title }}</h2>
                         <p class="text-mm-muted leading-normal break-words">{{ message }}</p>
                         <div class="flex gap-2 mt-2">
                             <twig:Ui:Button href="{{ self_url }}">Try again</twig:Ui:Button>

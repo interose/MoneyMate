@@ -43,9 +43,9 @@ class TransactionController extends AbstractController
         $sort = in_array($sort, $validSorts) ? $sort : 'valutaDate';
         $sortDirection = 'desc' === strtolower($sortDirection) ? 'desc' : 'asc';
 
-        $mainAccount = $settingsManager->get(SettingsManager::SETTING_MAIN_ACCOUNT);
+        $mainAccount = $settingsManager->getMainAccount();
         if ($mainAccount) {
-            $transactions = $repository->findBySearch($month, $year, $sort, $sortDirection, $query);
+            $transactions = $repository->findBySearch($mainAccount, $month, $year, $sort, $sortDirection, $query);
         } else {
             $transactions = [];
             $this->addFlash('error_static', 'Please set a main account in the settings.');

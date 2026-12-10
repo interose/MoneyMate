@@ -29,7 +29,7 @@
                     <p class="mm-help">{{ subAccount.usage.hint }}</p>
                 </div>
                 {% if subAccount.usage.value == 'depot' %}
-                    {{ ui.select(form.clearingAccount, {help: 'Buys, sells and dividends are recognized in its bookings by ISIN or WKN. “All Girokonten” searches every Girokonto.'}) }}
+                    {{ ui.select(form.clearingAccount, {help: 'Buys, sells and dividends are recognized in its bookings by ISIN or WKN. A separate clearing account is fetched together with the depot; its bookings stay out of Transactions and Overview.'}) }}
                 {% else %}
                     {% do form.clearingAccount.setRendered %}
                 {% endif %}

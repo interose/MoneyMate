@@ -18,15 +18,23 @@ class TransactionRepository extends ServiceEntityRepository
         parent::__construct($registry, Transaction::class);
     }
 
-    public function findBySearch(int $month, int $year, ?string $sort = null, string $direction = 'DESC', ?string $query = null): array
+    /*
+     * The household queries below (Transactions, Overview, Categories, rule tests) only look at
+     * one account, the main Girokonto. Other Girokonten are clearing accounts of depots.
+     */
+
+    public function findBySearch(SubAccount $account, int $month, int $year, ?string $sort = null, string $direction = 'DESC', ?string $query = null): array
     {
         $qb = $this->createQueryBuilder('t');
         $qb->addSelect('c');
         $qb->leftJoin('t.category', 'c');
+        $qb->andWhere('t.subAccount = :account')->setParameter('account', $account);
 
         if (null !== $query && strlen($query) > 0) {
-            $qb->orWhere($qb->expr()->like('t.name', ':name'))->setParameter('name', '%'.$query.'%');
-            $qb->orWhere($qb->expr()->like('t.descriptionRaw', ':name'))->setParameter('name', '%'.$query.'%');
+            $qb->andWhere($qb->expr()->orX(
+                $qb->expr()->like('t.name', ':name'),
+                $qb->expr()->like('t.descriptionRaw', ':name'),
+            ))->setParameter('name', '%'.$query.'%');
         } else {
             $qb->andWhere('MONTH(t.valutaDate) = :month')->setParameter('month', $month);
             $qb->andWhere('YEAR(t.valutaDate) = :year')->setParameter('year', $year);
@@ -48,14 +56,16 @@ class TransactionRepository extends ServiceEntityRepository
      *
      * @return Transaction[]
      */
-    public function findSinceWithCategory(\DateTimeInterface $since): array
+    public function findSinceWithCategory(SubAccount $account, \DateTimeInterface $since): array
     {
         return $this->createQueryBuilder('t')
             ->addSelect('c', 's')
             ->leftJoin('t.category', 'c')
             ->leftJoin('t.splitTransactions', 's')
             ->where('t.valutaDate >= :since')
+            ->andWhere('t.subAccount = :account')
             ->setParameter('since', $since)
+            ->setParameter('account', $account)
             ->orderBy('t.valutaDate', 'DESC')
             ->addOrderBy('t.id', 'DESC')
             ->getQuery()
@@ -69,18 +79,19 @@ class TransactionRepository extends ServiceEntityRepository
      *
      * @throws \Doctrine\DBAL\Exception
      */
-    public function getMonthlyTotals(\DateTimeInterface $from, \DateTimeInterface $to): array
+    public function getMonthlyTotals(SubAccount $account, \DateTimeInterface $from, \DateTimeInterface $to): array
     {
         $sql = <<<SQL
 SELECT DATE_FORMAT(t.valuta_date, '%Y-%m') AS month,
     SUM(CASE WHEN t.credit_debit = 'credit' THEN t.amount ELSE 0 END) AS income,
     SUM(CASE WHEN t.credit_debit = 'credit' THEN 0 ELSE t.amount END) AS spending
 FROM transaction t
-WHERE t.valuta_date >= :from AND t.valuta_date < :to
+WHERE t.sub_account_id = :account AND t.valuta_date >= :from AND t.valuta_date < :to
 GROUP BY month
 SQL;
         $totals = [];
-        foreach ($this->getEntityManager()->getConnection()->executeQuery($sql, ['from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')])->fetchAllAssociative() as $row) {
+        $params = ['account' => $account->getId(), 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')];
+        foreach ($this->getEntityManager()->getConnection()->executeQuery($sql, $params)->fetchAllAssociative() as $row) {
             $totals[$row['month']] = ['income' => (int) $row['income'], 'spending' => (int) $row['spending']];
         }
 
@@ -90,7 +101,7 @@ SQL;
     /**
      * @return Transaction[] the biggest debits of the period
      */
-    public function findLargestExpenses(\DateTimeInterface $from, \DateTimeInterface $to, int $limit = 5): array
+    public function findLargestExpenses(SubAccount $account, \DateTimeInterface $from, \DateTimeInterface $to, int $limit = 5): array
     {
         return $this->createQueryBuilder('t')
             ->addSelect('c', 'g')
@@ -98,6 +109,8 @@ SQL;
             ->leftJoin('c.categoryGroup', 'g')
             ->where('t.valutaDate >= :from AND t.valutaDate < :to')
             ->andWhere("t.creditDebit <> 'credit' OR t.creditDebit IS NULL")
+            ->andWhere('t.subAccount = :account')
+            ->setParameter('account', $account)
             ->setParameter('from', $from)
             ->setParameter('to', $to)
             ->orderBy('t.amount', 'DESC')
@@ -109,7 +122,7 @@ SQL;
     /**
      * @return Transaction[] debits in categories whose group counts as fixed costs
      */
-    public function findFixedCosts(\DateTimeInterface $from, \DateTimeInterface $to): array
+    public function findFixedCosts(SubAccount $account, \DateTimeInterface $from, \DateTimeInterface $to): array
     {
         return $this->createQueryBuilder('t')
             ->addSelect('c', 'g')
@@ -118,6 +131,8 @@ SQL;
             ->where('t.valutaDate >= :from AND t.valutaDate < :to')
             ->andWhere('g.fixedCost = true')
             ->andWhere("t.creditDebit <> 'credit' OR t.creditDebit IS NULL")
+            ->andWhere('t.subAccount = :account')
+            ->setParameter('account', $account)
             ->setParameter('from', $from)
             ->setParameter('to', $to)
             ->orderBy('t.amount', 'DESC')
@@ -130,16 +145,18 @@ SQL;
      *
      * @throws \Doctrine\DBAL\Exception
      */
-    public function getUncategorized(\DateTimeInterface $from, \DateTimeInterface $to): array
+    public function getUncategorized(SubAccount $account, \DateTimeInterface $from, \DateTimeInterface $to): array
     {
         $sql = <<<SQL
 SELECT COUNT(*) AS count, COALESCE(SUM(CASE WHEN t.credit_debit = 'credit' THEN 0 ELSE t.amount END), 0) AS spent
 FROM transaction t
 WHERE t.category_id IS NULL
   AND NOT EXISTS (SELECT 1 FROM split_transaction s WHERE s.transaction_id = t.id)
+  AND t.sub_account_id = :account
   AND t.valuta_date >= :from AND t.valuta_date < :to
 SQL;
-        $row = $this->getEntityManager()->getConnection()->executeQuery($sql, ['from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')])->fetchAssociative();
+        $params = ['account' => $account->getId(), 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')];
+        $row = $this->getEntityManager()->getConnection()->executeQuery($sql, $params)->fetchAssociative();
 
         return ['count' => (int) $row['count'], 'spent' => (int) $row['spent']];
     }

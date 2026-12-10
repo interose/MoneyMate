@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Entity\Category;
+use App\Entity\SubAccount;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -53,13 +54,13 @@ SQL;
     }
 
     /**
-     * Spent per category and month: debits positive, credits negative. Split parts count for their own category.
+     * Spent per category and month on the given (main) account: debits positive, credits negative. Split parts count for their own category.
      *
      * @return array<int, array<string, int>> [categoryId => ['2026-11' => cents]]
      *
      * @throws \Doctrine\DBAL\Exception
      */
-    public function getSpentByMonth(\DateTimeInterface $from, \DateTimeInterface $to): array
+    public function getSpentByMonth(SubAccount $account, \DateTimeInterface $from, \DateTimeInterface $to): array
     {
         $sql = <<<SQL
 SELECT x.category_id, DATE_FORMAT(x.valuta_date, '%Y-%m') AS month, SUM(x.signed) AS spent
@@ -67,16 +68,19 @@ FROM (
     SELECT t.category_id, t.valuta_date, CASE WHEN t.credit_debit = 'credit' THEN -t.amount ELSE t.amount END AS signed
     FROM transaction t
     WHERE t.category_id IS NOT NULL
+      AND t.sub_account_id = :account
       AND NOT EXISTS (SELECT 1 FROM split_transaction s WHERE s.transaction_id = t.id)
     UNION ALL
     SELECT s.category_id, t.valuta_date, CASE WHEN t.credit_debit = 'credit' THEN -s.amount ELSE s.amount END AS signed
     FROM split_transaction s
     JOIN transaction t ON t.id = s.transaction_id
+    WHERE t.sub_account_id = :account
 ) x
 WHERE x.valuta_date >= :from AND x.valuta_date < :to
 GROUP BY x.category_id, month
 SQL;
         $rows = $this->getEntityManager()->getConnection()->executeQuery($sql, [
+            'account' => $account->getId(),
             'from' => $from->format('Y-m-d'),
             'to' => $to->format('Y-m-d'),
         ])->fetchAllAssociative();

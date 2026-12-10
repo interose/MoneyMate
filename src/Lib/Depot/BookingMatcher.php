@@ -8,6 +8,7 @@ use App\Entity\Security;
 use App\Entity\SecurityTransaction;
 use App\Entity\SubAccount;
 use App\Entity\Transaction;
+use App\Lib\Manager\SettingsManager;
 use App\Repository\SecurityRepository;
 use App\Repository\SubAccountRepository;
 use App\Repository\TransactionRepository;
@@ -15,7 +16,7 @@ use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Finds the buys, sells and dividends of a depot's positions in the bookings of its clearing
- * account (all Girokonten if none is set) by ISIN or WKN in the booking text. A booking is
+ * account (the main account if none is set) by ISIN or WKN in the booking text. A booking is
  * linked at most once; recognized bookings are never removed again.
  *
  * Direction decides the type: money out is a buy, money in a dividend when the text says so,
@@ -36,6 +37,7 @@ final class BookingMatcher
         private readonly SubAccountRepository $subAccountRepository,
         private readonly SecurityRepository $securityRepository,
         private readonly TransactionRepository $transactionRepository,
+        private readonly SettingsManager $settingsManager,
     ) {
     }
 
@@ -94,15 +96,15 @@ final class BookingMatcher
     }
 
     /**
+     * The depot's clearing account, the main account if it has none.
+     *
      * @return SubAccount[]
      */
     private function clearingAccounts(SubAccount $depot): array
     {
-        if ($depot->getClearingAccount()) {
-            return [$depot->getClearingAccount()];
-        }
+        $account = $depot->getClearingAccount() ?? $this->settingsManager->getMainAccount();
 
-        return $this->subAccountRepository->findBy(['usage' => SubAccountUsage::CHECKING, 'enabled' => true]);
+        return $account ? [$account] : [];
     }
 
     /**

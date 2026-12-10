@@ -42,6 +42,16 @@ class SettingsManager implements ResetInterface
         return null === $value ? $default : $value;
     }
 
+    /**
+     * The Girokonto that feeds Transactions, Overview and Categories.
+     */
+    public function getMainAccount(): ?SubAccount
+    {
+        $main = $this->get(self::SETTING_MAIN_ACCOUNT);
+
+        return $main instanceof SubAccount ? $main : null;
+    }
+
     public function all(): array
     {
         $this->loadSettings();

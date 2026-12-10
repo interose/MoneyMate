@@ -17,6 +17,7 @@ class BookingMatcherTest extends AppWebTestCase
     {
         $depot = $this->depotHolding();
         $giro = $this->data->subAccount($this->data->account('Giro bank'));
+        $this->data->setMain($giro);
         $this->data->transaction($giro, 'Wertpapierkauf', 220500, date: new \DateTime('2023-03-14'), description: 'MICROSOFT CORP. US5949181045 STK 9 Kurs 245,00');
         $this->data->transaction($giro, 'Ertragsgutschrift', 1540, date: new \DateTime('2026-05-08'), creditDebit: 'credit', description: 'ALLIANZ SE WKN 840400 Dividende');
         $this->data->transaction($giro, 'Wertpapierverkauf', 113075, date: new \DateTime('2026-06-01'), creditDebit: 'credit', description: 'US5949181045 Stück 2,5');
@@ -41,14 +42,28 @@ class BookingMatcherTest extends AppWebTestCase
         self::assertSame(0, $this->matcher()->match($depot), 'a booking is linked only once');
     }
 
-    public function testClearingAccountLimitsTheSearch(): void
+    public function testClearingAccountReplacesTheMainAccount(): void
     {
         $depot = $this->depotHolding();
         $clearing = $this->data->subAccount($this->data->account('Clearing bank'), 'DE11120300000000000077');
         $other = $this->data->subAccount($this->data->account('Other bank'), 'DE11120300000000000088');
+        $this->data->setMain($other);
         $depot->setClearingAccount($clearing);
         $this->em->flush();
         $this->data->transaction($clearing, 'Kauf', 50000, description: 'US5949181045');
+        $this->data->transaction($other, 'Kauf', 70000, description: 'US5949181045');
+
+        self::assertSame(1, $this->matcher()->match($depot), 'the main account is not searched any more');
+        self::assertSame(50000, $this->em->getRepository(SecurityTransaction::class)->findOneBy(['depot' => $depot])->getAmount());
+    }
+
+    public function testWithoutClearingAccountOnlyTheMainAccountIsSearched(): void
+    {
+        $depot = $this->depotHolding();
+        $main = $this->data->subAccount($this->data->account('Main bank'), 'DE11120300000000000077');
+        $other = $this->data->subAccount($this->data->account('Other bank'), 'DE11120300000000000088');
+        $this->data->setMain($main);
+        $this->data->transaction($main, 'Kauf', 50000, description: 'US5949181045');
         $this->data->transaction($other, 'Kauf', 70000, description: 'US5949181045');
 
         self::assertSame(1, $this->matcher()->match($depot));

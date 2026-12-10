@@ -24,6 +24,22 @@ class TransactionControllerTest extends AppWebTestCase
         self::assertSelectorTextContains('table.mm-grid', 'Listed payee');
     }
 
+    public function testOnlyTheMainAccountIsListed(): void
+    {
+        $main = $this->data->subAccount($this->data->account());
+        $clearing = $this->data->subAccount($this->data->account('Depot bank'), 'DE11120300000000000077');
+        $this->data->setMain($main);
+        $this->data->transaction($main, 'Main payee', 1000, null, new \DateTime('2001-03-05'));
+        $this->data->transaction($clearing, 'Wertpapierkauf', 220500, null, new \DateTime('2001-03-06'));
+
+        $this->client->request('GET', '/transaction?month=3&year=2001');
+        self::assertSelectorTextContains('table.mm-grid', 'Main payee');
+        self::assertSelectorTextNotContains('table.mm-grid', 'Wertpapierkauf');
+
+        $this->client->request('GET', '/transaction?query=Wertpapierkauf');
+        self::assertSelectorTextContains('table.mm-grid', 'No transactions match');
+    }
+
     public function testUnknownSortDirectionIsIgnored(): void
     {
         $this->data->setMain($this->data->subAccount($this->data->account()));

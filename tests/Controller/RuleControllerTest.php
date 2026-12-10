@@ -10,6 +10,7 @@ class RuleControllerTest extends AppWebTestCase
     public function testCreateRuleAndAssignUncategorizedMatches(): void
     {
         $sub = $this->data->subAccount($this->data->account());
+        $this->data->setMain($sub);
         $category = $this->data->category('Streaming test');
         $open = $this->data->transaction($sub, 'NETFLIX.COM', 1399);
 
@@ -53,6 +54,7 @@ class RuleControllerTest extends AppWebTestCase
     public function testPreviewHighlightsMatchesWithoutSaving(): void
     {
         $sub = $this->data->subAccount($this->data->account());
+        $this->data->setMain($sub);
         $this->data->transaction($sub, 'Preview Bakery GmbH', 450);
         $before = $this->em->getRepository(CategoryAssignmentRule::class)->count([]);
 

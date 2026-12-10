@@ -8,7 +8,7 @@ use App\Repository\CategoryRepository;
 use App\Repository\TransactionRepository;
 
 /**
- * Figures of the Overview page for one month: KPIs against the previous month,
+ * Figures of the Overview page for one month (main account only): KPIs against the previous month,
  * a 12-month trend, spending per category group and the biggest items.
  */
 final class OverviewManager
@@ -30,7 +30,8 @@ final class OverviewManager
         $previous = $month->modify('-1 month');
         $trendStart = $month->modify(sprintf('-%d months', self::TREND_MONTHS - 1));
 
-        $totals = $this->transactionRepository->getMonthlyTotals($trendStart, $next);
+        $main = $this->settingsManager->getMainAccount();
+        $totals = $main ? $this->transactionRepository->getMonthlyTotals($main, $trendStart, $next) : [];
         $current = $totals[$month->format('Y-m')] ?? ['income' => 0, 'spending' => 0];
         $before = $totals[$previous->format('Y-m')] ?? ['income' => 0, 'spending' => 0];
 
@@ -45,10 +46,10 @@ final class OverviewManager
             'previousSpending' => $before['spending'],
             'balance' => $this->mainBalance(),
             'trend' => $this->trend($trendStart, $totals),
-            'groups' => $this->groups($month, $next),
-            'uncategorized' => $this->transactionRepository->getUncategorized($month, $next),
-            'largest' => $this->transactionRepository->findLargestExpenses($month, $next),
-            'fixedCosts' => $this->transactionRepository->findFixedCosts($month, $next),
+            'groups' => $this->groups($main, $month, $next),
+            'uncategorized' => $main ? $this->transactionRepository->getUncategorized($main, $month, $next) : ['count' => 0, 'spent' => 0],
+            'largest' => $main ? $this->transactionRepository->findLargestExpenses($main, $month, $next) : [],
+            'fixedCosts' => $main ? $this->transactionRepository->findFixedCosts($main, $month, $next) : [],
         ];
     }
 
@@ -83,9 +84,9 @@ final class OverviewManager
     /**
      * Spending of the groups shown on the Overview, biggest first.
      */
-    private function groups(\DateTimeImmutable $month, \DateTimeImmutable $next): array
+    private function groups(?SubAccount $main, \DateTimeImmutable $month, \DateTimeImmutable $next): array
     {
-        $spent = $this->categoryRepository->getSpentByMonth($month, $next);
+        $spent = $main ? $this->categoryRepository->getSpentByMonth($main, $month, $next) : [];
         $key = $month->format('Y-m');
 
         $groups = [];
@@ -107,8 +108,6 @@ final class OverviewManager
 
     private function mainBalance(): ?int
     {
-        $main = $this->settingsManager->get(SettingsManager::SETTING_MAIN_ACCOUNT);
-
-        return $main instanceof SubAccount ? $main->getCurrentBalance()?->getBalance() : null;
+        return $this->settingsManager->getMainAccount()?->getCurrentBalance()?->getBalance();
     }
 }

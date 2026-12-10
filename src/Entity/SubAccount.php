@@ -45,7 +45,7 @@ class SubAccount
     #[ORM\OneToOne(mappedBy: 'subaccount', cascade: ['persist', 'remove'])]
     private ?CurrentBalance $currentBalance = null;
 
-    /** Depots only: the Girokonto whose bookings hold the buys, sells and dividends; null searches all Girokonten */
+    /** Depots only: the Girokonto whose bookings hold the buys, sells and dividends; null means the main account */
     #[ORM\ManyToOne(targetEntity: self::class)]
     #[ORM\JoinColumn(onDelete: 'SET NULL')]
     private ?SubAccount $clearingAccount = null;

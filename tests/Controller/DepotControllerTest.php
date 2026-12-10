@@ -4,11 +4,13 @@ namespace App\Tests\Controller;
 
 use App\Config\SubAccountUsage;
 use App\Entity\HoldingSnapshot;
+use App\Entity\SecurityTransaction;
 use App\Entity\StockChampion;
 use App\Lib\Depot\BookingMatcher;
 use App\Lib\Depot\HoldingImporter;
 use App\Tests\Support\AppWebTestCase;
 use App\Tests\Support\TestData;
+use Fhp\Model\StatementOfAccount\Transaction as FhpTransaction;
 
 /**
  * The Depot page and the holdings fetch. The bank listing is put into the session the way
@@ -59,6 +61,7 @@ class DepotControllerTest extends AppWebTestCase
     {
         $depot = $this->depot();
         $giro = $this->data->subAccount($this->data->account('Giro bank'), 'DE11120300000000000077');
+        $this->data->setMain($giro);
         static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)], $depot);
         $this->data->transaction($giro, 'Wertpapierkauf', 220500, date: new \DateTime('2023-03-14'), description: 'US5949181045 STK 9');
         $this->data->transaction($giro, 'Ertragsgutschrift', 641, date: new \DateTime('-1 month'), creditDebit: 'credit', description: 'WKN 870747 Dividende');
@@ -69,7 +72,7 @@ class DepotControllerTest extends AppWebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('main', 'Net invested');
         self::assertSelectorTextContains('main', '2.205,00 €');
-        self::assertSelectorTextContains('#bookings-h + span', 'all Girokonten');
+        self::assertSelectorTextContains('#bookings-h + span', 'the main account');
         $bookings = $crawler->filter('section[aria-labelledby="bookings-h"]')->text();
         self::assertStringContainsString('+6,41 €', $bookings);
         self::assertStringContainsString('−2.205,00 €', $bookings);
@@ -88,6 +91,9 @@ class DepotControllerTest extends AppWebTestCase
 
         self::assertResponseRedirects('/settings/account/');
         self::assertSame($giro->getId(), $this->reload($depot)->getClearingAccount()?->getId());
+
+        $this->client->request('GET', '/settings/account/');
+        self::assertSelectorTextContains('main', 'Clearing · ');
     }
 
     public function testFetchedListingIsStoredAndRedirectsToTheDepot(): void
@@ -104,6 +110,34 @@ class DepotControllerTest extends AppWebTestCase
         self::assertStringEndsWith('/depot/?account='.$depot->getId(), $this->client->getResponse()->headers->get('Turbo-Location'));
         self::assertCount(1, $this->em->getRepository(HoldingSnapshot::class)->findBy(['subAccount' => $depot]));
         self::assertNotNull($this->reload($account)->getLastFetchedAt());
+    }
+
+    public function testFetchAlsoImportsTheClearingAccountAndRecognizesItsBookings(): void
+    {
+        $depotBank = $this->data->account('Depot bank');
+        $depot = $this->data->subAccount($depotBank, 'DE11120300000000000001', SubAccountUsage::DEPOT);
+        $clearing = $this->data->subAccount($depotBank, 'DE11120300000000000002');
+        $this->data->setMain($this->data->subAccount($this->data->account('Main bank'), 'DE11120300000000000099'));
+        $depot->setClearingAccount($clearing);
+        $this->em->flush();
+
+        $buy = (new FhpTransaction())
+            ->setName('Wertpapierkauf')->setAmount(2205.0)->setCreditDebit(FhpTransaction::CD_DEBIT)->setBooked(true)
+            ->setBookingDate(new \DateTime())->setValutaDate(new \DateTime())->setBookingText('WERTPAPIERE')
+            ->setDescription1('MICROSOFT CORP US5949181045 STK 9')->setDescription2('')
+            ->setBankCode('12030000')->setAccountNumber('DE11120300000000000002')->setStructuredDescription([]);
+        $this->withSession([
+            'fints_result_statementsofholding_'.$depotBank->getId() => [TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)],
+            'fints_result_statementsofaccount_'.$depotBank->getId() => [$buy],
+        ]);
+
+        $this->client->request('GET', '/depot/'.$depot->getId().'/fetch', [], [], ['HTTP_TURBO_FRAME' => 'depot-content', 'HTTP_TURBO_FRAME_REDIRECT' => '1']);
+
+        self::assertResponseStatusCodeSame(204);
+        $bookings = $this->em->getRepository(SecurityTransaction::class)->findBy(['depot' => $depot]);
+        self::assertCount(1, $bookings);
+        self::assertSame(220500, $bookings[0]->getAmount());
+        self::assertSame($clearing->getId(), $bookings[0]->getTransaction()->getSubAccount()->getId());
     }
 
     public function testFetchIsOnlyOfferedForDepots(): void

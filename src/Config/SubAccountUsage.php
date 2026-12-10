@@ -7,7 +7,7 @@ namespace App\Config;
  */
 enum SubAccountUsage: string
 {
-    /** Transactions are fetched and categorized; one of them is the main account */
+    /** Girokonto: the main account feeds Transactions and Overview; others serve as clearing accounts of depots */
     case CHECKING = 'checking';
     /** Balance only */
     case SAVINGS = 'savings';
@@ -29,7 +29,7 @@ enum SubAccountUsage: string
     public function hint(): string
     {
         return match ($this) {
-            self::CHECKING => 'Transactions are fetched and categorized.',
+            self::CHECKING => 'The main account feeds Transactions and Overview; another Girokonto can be the clearing account of a depot.',
             self::SAVINGS => 'Only the balance is shown.',
             self::DEPOT => 'Holdings are fetched and shown on the Depot page.',
             self::UNUSED => 'Nothing is fetched for this account.',
