@@ -70,7 +70,7 @@ class DepotController extends AbstractController
     }
 
     /**
-     * Name and price symbol of an asset (modal on the position page). A new symbol drops the
+     * Name, class and price symbol of an asset (modal on the position page). A new symbol drops the
      * prices of the old one; the next price update loads the history again.
      */
     #[Route('/{id}/position/{isin}/edit', name: 'app_depot_asset_edit', methods: ['GET', 'POST'], requirements: ['isin' => '[A-Z]{2}[A-Z0-9]{9}[0-9]'])]

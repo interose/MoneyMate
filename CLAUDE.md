@@ -79,7 +79,7 @@ All bank communication goes through `FinTsSymfonyAdapter`. Callers never touch `
 
 Tables (diagram: artboard "Depot — Datenmodell" in the MoneyMate Redesign canvas):
 
-- `asset`: one row per ISIN (WKN, name, `AssetType` guessed from the name, Yahoo `ticker`, `price_currency`, `ticker_checked_at`). Everything else points here.
+- `asset`: one row per ISIN (WKN, name, `AssetType` guessed from the name and editable on the position page, Yahoo `ticker`, `price_currency`, `ticker_checked_at`). Everything else points here.
 - `holding_snapshot`: the bank's depot listing (FinTS `getStatementsOfHolding`) per position and **day**; a second fetch on the same day replaces that day (`HoldingImporter`). Quantity/prices are `decimal` strings, `value` is cents.
 - `asset_transaction`: buy/sell/dividend (`AssetTransactionType`) of a depot; `amount` cents, always positive; `transaction_id` links the bank booking it was recognized in (null = entered by hand); `ignored` keeps a wrong recognition linked so it is not picked up again.
 - `asset_price`: daily closes (also of the benchmark), stored in chunks by `AssetPriceRepository::store()`.

@@ -9,6 +9,7 @@
             {% import 'settings_account/_macros.html.twig' as ui %}
             <div class="flex flex-col gap-4">
                 {{ ui.field(form.name, {attr: {autofocus: true}}) }}
+                {{ ui.select(form.type) }}
                 {{ ui.field(form.ticker, {mono: true, attr: {placeholder: 'e.g. ABEA.DE'}, help: 'Found by ISIN when empty. If the price service finds none, look the asset up on finance.yahoo.com and enter its symbol, preferably a German listing (.DE, .F) so prices are in euros.'}) }}
             </div>
             <twig:block name="footer">

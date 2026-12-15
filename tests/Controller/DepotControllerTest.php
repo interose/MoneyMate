@@ -2,6 +2,7 @@
 
 namespace App\Tests\Controller;
 
+use App\Config\AssetType;
 use App\Config\SubAccountUsage;
 use App\Entity\Asset;
 use App\Entity\AssetTransaction;
@@ -59,6 +60,9 @@ class DepotControllerTest extends AppWebTestCase
         self::assertSelectorTextContains('main', '25.660,45 €');
         self::assertSelectorTextContains('main', '1 without acquisition price');
         self::assertSelectorExists('[data-controller="depot-chart"]');
+        self::assertStringNotContainsString('Weight', $crawler->filter('table.mm-table thead')->text(), 'the weight is only in Allocation');
+        self::assertStringContainsString('84,1 %', $crawler->filter('[data-panel="positions"] li')->eq(0)->text());
+        self::assertStringContainsString('ETF', $crawler->filter('[data-panel="type"] li')->eq(0)->text());
     }
 
     public function testRecognizedBookingsFeedInvestedAndDividends(): void
@@ -270,6 +274,21 @@ class DepotControllerTest extends AppWebTestCase
         self::assertSame('ABEA.DE', $alphabet->getTicker());
         self::assertSame('Alphabet A', $alphabet->getName());
         self::assertSame([], static::getContainer()->get(AssetPriceRepository::class)->getSeries($alphabet));
+    }
+
+    public function testAssetClassSetByHandSurvivesTheNextFetch(): void
+    {
+        $depot = $this->depot();
+        $importer = static::getContainer()->get(HoldingImporter::class);
+        $holding = TestData::holding('IE00B8GKDB10', 'A1T8FV', 'VA.FTSE A.W.H.D.Y.UETFDLD', 76, 81.64, 67.95);
+        $importer->import([$holding], $depot);
+
+        $crawler = $this->client->request('GET', '/depot/'.$depot->getId().'/position/IE00B8GKDB10/edit');
+        $this->client->submit($crawler->selectButton('Save')->form(['asset[type]' => 'etf']));
+        self::assertResponseRedirects('/depot/'.$depot->getId().'/position/IE00B8GKDB10');
+
+        $importer->import([$holding], $this->reload($depot));
+        self::assertSame(AssetType::ETF, $this->em->getRepository(Asset::class)->findOneBy(['isin' => 'IE00B8GKDB10'])->getType());
     }
 
     public function testUnknownPositionIsNotFound(): void
