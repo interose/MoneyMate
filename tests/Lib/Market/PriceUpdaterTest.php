@@ -3,14 +3,14 @@
 namespace App\Tests\Lib\Market;
 
 use App\Config\SubAccountUsage;
-use App\Entity\Security;
+use App\Entity\Asset;
+use App\Lib\Depot\AssetResolver;
 use App\Lib\Depot\HoldingImporter;
-use App\Lib\Depot\SecurityResolver;
 use App\Lib\Manager\DepotManager;
 use App\Lib\Market\PriceProvider;
 use App\Lib\Market\PriceUpdater;
-use App\Repository\SecurityPriceRepository;
-use App\Repository\SecurityRepository;
+use App\Repository\AssetPriceRepository;
+use App\Repository\AssetRepository;
 use App\Tests\Support\AppWebTestCase;
 use App\Tests\Support\TestData;
 use Psr\Log\NullLogger;
@@ -25,11 +25,11 @@ class PriceUpdaterTest extends AppWebTestCase
 
         $stats = $this->updater($provider)->updateAll();
 
-        self::assertSame(2, $stats['securities'], 'Microsoft and the benchmark');
-        $msft = $this->em->getRepository(Security::class)->findOneBy(['isin' => 'US5949181045']);
+        self::assertSame(2, $stats['assets'], 'Microsoft and the benchmark');
+        $msft = $this->em->getRepository(Asset::class)->findOneBy(['isin' => 'US5949181045']);
         self::assertSame('MSF.DE', $msft->getTicker());
         self::assertSame('EUR', $msft->getPriceCurrency());
-        self::assertCount(3, static::getContainer()->get(SecurityPriceRepository::class)->getSeries($msft));
+        self::assertCount(3, static::getContainer()->get(AssetPriceRepository::class)->getSeries($msft));
         $firstFrom = $provider->requests['MSF.DE'][0];
         self::assertSame((new \DateTimeImmutable('-7 days'))->format('Y-m-d'), $firstFrom->format('Y-m-d'), 'a week before the first snapshot');
 
@@ -60,8 +60,8 @@ class PriceUpdaterTest extends AppWebTestCase
     {
         $c = static::getContainer();
 
-        return new PriceUpdater($provider, $c->get(SecurityRepository::class), $c->get(SecurityPriceRepository::class),
-            $c->get(SecurityResolver::class), $c->get(DepotManager::class), $this->em, new NullLogger());
+        return new PriceUpdater($provider, $c->get(AssetRepository::class), $c->get(AssetPriceRepository::class),
+            $c->get(AssetResolver::class), $c->get(DepotManager::class), $this->em, new NullLogger());
     }
 }
 

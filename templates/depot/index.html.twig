@@ -154,7 +154,7 @@
                     {% for p in data.positions %}
                         <li class="flex items-center gap-2 text-[12.5px]">
                             <span class="w-2 h-2 rounded-sm shrink-0" style="background: {{ palette[loop.index0 % 12] }}"></span>
-                            <span class="flex-1 truncate">{{ p.security.name }}</span>
+                            <span class="flex-1 truncate">{{ p.asset.name }}</span>
                             <span class="font-num text-xs">{{ f.pct(p.weight) }}</span>
                         </li>
                     {% endfor %}
@@ -180,7 +180,7 @@
                 </thead>
                 <tbody>
                     {% for p in data.positions %}
-                        {% set s = p.security %}
+                        {% set s = p.asset %}
                         <tr>
                             <td class="h-12">
                                 <div class="flex flex-col gap-0.5 min-w-0">
@@ -244,7 +244,7 @@
                 <div class="grid grid-cols-[84px_84px_minmax(0,1.4fr)_76px_minmax(0,1fr)_100px] items-center gap-2 h-10 px-4 border-t border-mm-grid text-[12.5px]">
                     <span class="font-num text-[11.5px] text-mm-muted">{{ st.date|date('d.m.Y') }}</span>
                     <span><twig:Ui:Badge tone="{{ type_tones[st.type.value] }}">{{ st.type.label }}</twig:Ui:Badge></span>
-                    <span class="font-medium truncate">{{ st.security.name }}</span>
+                    <span class="font-medium truncate">{{ st.asset.name }}</span>
                     <span class="text-right font-num text-xs">{{ st.quantity ? st.quantity|decimal ~ ' pcs' : '' }}</span>
                     <span class="truncate text-mm-muted" title="{{ st.transaction ? st.transaction.descriptionRaw }}">{{ st.transaction ? st.transaction.name ?: st.transaction.bookingText }}</span>
                     <span class="text-right font-num text-xs {{ incoming ? 'text-mm-income' }}">{{ (incoming ? st.amount : -st.amount)|money(true) }}</span>
@@ -281,7 +281,7 @@
                         {% for item in fc.upcoming|slice(0, 5) %}
                             <li class="flex items-center gap-2 h-8 border-t border-mm-grid text-[12.5px]">
                                 <span class="w-12 font-num text-[11.5px] text-mm-muted">{{ item.date|date('d.m.') }}</span>
-                                <a href="{{ path('app_depot_position', {id: depot.id, isin: item.security.isin}) }}" data-turbo-frame="_top" class="flex-1 truncate hover:underline">{{ item.security.name }}</a>
+                                <a href="{{ path('app_depot_position', {id: depot.id, isin: item.asset.isin}) }}" data-turbo-frame="_top" class="flex-1 truncate hover:underline">{{ item.asset.name }}</a>
                                 <span class="font-num text-xs text-mm-income">+{{ item.amount|money }}</span>
                             </li>
                         {% endfor %}

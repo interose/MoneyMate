@@ -2,16 +2,16 @@
 
 namespace App\Entity;
 
-use App\Repository\SecurityPriceRepository;
+use App\Repository\AssetPriceRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Closing price of a security on one trading day, in its price currency (Security::$priceCurrency).
+ * Closing price of an asset on one trading day, in its price currency (Asset::$priceCurrency).
  */
-#[ORM\Entity(repositoryClass: SecurityPriceRepository::class)]
-#[ORM\UniqueConstraint(name: 'uniq_security_price_day', columns: ['security_id', 'price_date'])]
-class SecurityPrice
+#[ORM\Entity(repositoryClass: AssetPriceRepository::class)]
+#[ORM\UniqueConstraint(name: 'uniq_asset_price_day', columns: ['asset_id', 'price_date'])]
+class AssetPrice
 {
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -20,7 +20,7 @@ class SecurityPrice
 
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
-    private ?Security $security = null;
+    private ?Asset $asset = null;
 
     #[ORM\Column(name: 'price_date', type: Types::DATE_IMMUTABLE)]
     private ?\DateTimeImmutable $date = null;
@@ -33,14 +33,14 @@ class SecurityPrice
         return $this->id;
     }
 
-    public function getSecurity(): ?Security
+    public function getAsset(): ?Asset
     {
-        return $this->security;
+        return $this->asset;
     }
 
-    public function setSecurity(Security $security): static
+    public function setAsset(Asset $asset): static
     {
-        $this->security = $security;
+        $this->asset = $asset;
 
         return $this;
     }

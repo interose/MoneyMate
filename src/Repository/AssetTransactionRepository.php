@@ -2,31 +2,31 @@
 
 namespace App\Repository;
 
-use App\Config\SecurityTransactionType;
-use App\Entity\Security;
-use App\Entity\SecurityTransaction;
+use App\Config\AssetTransactionType;
+use App\Entity\Asset;
+use App\Entity\AssetTransaction;
 use App\Entity\SubAccount;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
- * @extends ServiceEntityRepository<SecurityTransaction>
+ * @extends ServiceEntityRepository<AssetTransaction>
  */
-class SecurityTransactionRepository extends ServiceEntityRepository
+class AssetTransactionRepository extends ServiceEntityRepository
 {
     public function __construct(ManagerRegistry $registry)
     {
-        parent::__construct($registry, SecurityTransaction::class);
+        parent::__construct($registry, AssetTransaction::class);
     }
 
     /**
-     * @return SecurityTransaction[] newest first; ignored ones only when asked for
+     * @return AssetTransaction[] newest first; ignored ones only when asked for
      */
     public function findLatest(SubAccount $depot, ?int $limit = null, bool $withIgnored = false): array
     {
         $qb = $this->createQueryBuilder('st')
             ->addSelect('s', 't')
-            ->join('st.security', 's')
+            ->join('st.asset', 's')
             ->leftJoin('st.transaction', 't')
             ->andWhere('st.depot = :depot')
             ->setParameter('depot', $depot)
@@ -60,9 +60,9 @@ class SecurityTransactionRepository extends ServiceEntityRepository
             $qb->andWhere('st.date >= :since')->setParameter('since', $since->format('Y-m-d'));
         }
 
-        $sums = array_fill_keys(array_map(static fn (SecurityTransactionType $t): string => $t->value, SecurityTransactionType::cases()), 0);
+        $sums = array_fill_keys(array_map(static fn (AssetTransactionType $t): string => $t->value, AssetTransactionType::cases()), 0);
         foreach ($qb->getQuery()->getArrayResult() as $row) {
-            $type = $row['type'] instanceof SecurityTransactionType ? $row['type']->value : $row['type'];
+            $type = $row['type'] instanceof AssetTransactionType ? $row['type']->value : $row['type'];
             $sums[$type] = (int) $row['total'];
         }
 
@@ -70,30 +70,30 @@ class SecurityTransactionRepository extends ServiceEntityRepository
     }
 
     /**
-     * @return SecurityTransaction[] of one position, oldest first, ignored ones included
+     * @return AssetTransaction[] of one position, oldest first, ignored ones included
      */
-    public function findForSecurity(SubAccount $depot, Security $security): array
+    public function findForAsset(SubAccount $depot, Asset $asset): array
     {
         return $this->createQueryBuilder('st')
             ->addSelect('t')
             ->leftJoin('st.transaction', 't')
             ->andWhere('st.depot = :depot')
-            ->andWhere('st.security = :security')
+            ->andWhere('st.asset = :asset')
             ->setParameter('depot', $depot)
-            ->setParameter('security', $security)
+            ->setParameter('asset', $asset)
             ->orderBy('st.date', 'ASC')
             ->addOrderBy('st.id', 'ASC')
             ->getQuery()
             ->getResult();
     }
 
-    public function findFirstDate(Security $security): ?\DateTimeImmutable
+    public function findFirstDate(Asset $asset): ?\DateTimeImmutable
     {
         $date = $this->createQueryBuilder('st')
             ->select('MIN(st.date)')
-            ->andWhere('st.security = :security')
+            ->andWhere('st.asset = :asset')
             ->andWhere('st.ignored = false')
-            ->setParameter('security', $security)
+            ->setParameter('asset', $asset)
             ->getQuery()
             ->getSingleScalarResult();
 

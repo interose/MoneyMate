@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Config\SubAccountUsage;
 use App\Entity\Account;
 use App\Entity\SubAccount;
+use App\Form\AssetType;
 use App\Lib\Depot\BookingMatcher;
 use App\Lib\Depot\HoldingImporter;
 use App\Lib\FinTs\FinTsOperation;
@@ -14,13 +15,12 @@ use App\Lib\Manager\DepotManager;
 use App\Lib\Manager\SettingsManager;
 use App\Lib\Market\PriceUpdater;
 use App\Lib\Transaction\ImportHandler;
-use Symfony\Component\HttpFoundation\Request;
-use App\Form\SecurityType;
-use App\Repository\SecurityPriceRepository;
-use App\Repository\SecurityRepository;
+use App\Repository\AssetPriceRepository;
+use App\Repository\AssetRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\Routing\Attribute\Route;
@@ -53,11 +53,11 @@ class DepotController extends AbstractController
         }
         $stats = $updater->updateAll();
 
-        if ($stats['securities'] > 0) {
-            $this->addFlash('success', sprintf('Prices updated for %d securities (%d new closes).', $stats['securities'], $stats['prices']));
+        if ($stats['assets'] > 0) {
+            $this->addFlash('success', sprintf('Prices updated for %d assets (%d new closes).', $stats['assets'], $stats['prices']));
         }
         if ($stats['rateLimited']) {
-            $this->addFlash('error', sprintf('Yahoo Finance refuses requests at the moment, %d securities are still missing. Try again later – prices already stored are kept.', count($stats['failed'])));
+            $this->addFlash('error', sprintf('Yahoo Finance refuses requests at the moment, %d assets are still missing. Try again later – prices already stored are kept.', count($stats['failed'])));
         } elseif ($stats['failed']) {
             $this->addFlash('error', sprintf('No prices for %s – the price service did not answer.', implode(', ', array_slice($stats['failed'], 0, 5)).(count($stats['failed']) > 5 ? ' …' : '')));
         }
@@ -70,26 +70,26 @@ class DepotController extends AbstractController
     }
 
     /**
-     * Name and price symbol of a security (modal on the position page). A new symbol drops the
+     * Name and price symbol of an asset (modal on the position page). A new symbol drops the
      * prices of the old one; the next price update loads the history again.
      */
-    #[Route('/{id}/position/{isin}/edit', name: 'app_depot_security_edit', methods: ['GET', 'POST'], requirements: ['isin' => '[A-Z]{2}[A-Z0-9]{9}[0-9]'])]
-    public function editSecurity(Request $request, SubAccount $subAccount, string $isin, SecurityRepository $securityRepository, SecurityPriceRepository $priceRepository, EntityManagerInterface $entityManager): Response
+    #[Route('/{id}/position/{isin}/edit', name: 'app_depot_asset_edit', methods: ['GET', 'POST'], requirements: ['isin' => '[A-Z]{2}[A-Z0-9]{9}[0-9]'])]
+    public function editAsset(Request $request, SubAccount $subAccount, string $isin, AssetRepository $assetRepository, AssetPriceRepository $priceRepository, EntityManagerInterface $entityManager): Response
     {
         $this->assertDepot($subAccount);
-        $security = $securityRepository->findOneBy(['isin' => $isin]) ?? throw $this->createNotFoundException();
-        $oldTicker = $security->getTicker();
-        $form = $this->createForm(SecurityType::class, $security, [
-            'action' => $this->generateUrl('app_depot_security_edit', ['id' => $subAccount->getId(), 'isin' => $isin]),
+        $asset = $assetRepository->findOneBy(['isin' => $isin]) ?? throw $this->createNotFoundException();
+        $oldTicker = $asset->getTicker();
+        $form = $this->createForm(AssetType::class, $asset, [
+            'action' => $this->generateUrl('app_depot_asset_edit', ['id' => $subAccount->getId(), 'isin' => $isin]),
         ]);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $ticker = $security->getTicker() ? strtoupper(trim($security->getTicker())) : null;
-            $security->setTicker($ticker);
+            $ticker = $asset->getTicker() ? strtoupper(trim($asset->getTicker())) : null;
+            $asset->setTicker($ticker);
             if ($ticker !== $oldTicker) {
-                $priceRepository->removeFor($security);
-                $security->setPriceCurrency(null)->setTickerCheckedAt($ticker ? new \DateTimeImmutable() : null);
+                $priceRepository->removeFor($asset);
+                $asset->setPriceCurrency(null)->setTickerCheckedAt($ticker ? new \DateTimeImmutable() : null);
             }
             $entityManager->flush();
             $this->addFlash('success', $ticker !== $oldTicker && $ticker ? 'Saved. “Update prices” loads the prices for '.$ticker.'.' : 'Saved.');
@@ -97,21 +97,21 @@ class DepotController extends AbstractController
             return $this->redirectToRoute('app_depot_position', ['id' => $subAccount->getId(), 'isin' => $isin], Response::HTTP_SEE_OTHER);
         }
 
-        return $this->render('depot/security_modal.html.twig', ['form' => $form, 'security' => $security, 'depot' => $subAccount]);
+        return $this->render('depot/asset_modal.html.twig', ['form' => $form, 'asset' => $asset, 'depot' => $subAccount]);
     }
 
     #[Route('/{id}/position/{isin}', name: 'app_depot_position', methods: ['GET'], requirements: ['isin' => '[A-Z]{2}[A-Z0-9]{9}[0-9]'])]
-    public function position(SubAccount $subAccount, string $isin, DepotManager $depotManager, SecurityRepository $securityRepository): Response
+    public function position(SubAccount $subAccount, string $isin, DepotManager $depotManager, AssetRepository $assetRepository): Response
     {
         $this->assertDepot($subAccount);
-        $security = $securityRepository->findOneBy(['isin' => $isin]);
-        if (null === $security || !in_array($security, $securityRepository->findHeldIn($subAccount), true)) {
-            throw $this->createNotFoundException('This security was never in the depot.');
+        $asset = $assetRepository->findOneBy(['isin' => $isin]);
+        if (null === $asset || !in_array($asset, $assetRepository->findHeldIn($subAccount), true)) {
+            throw $this->createNotFoundException('This asset was never in the depot.');
         }
 
         return $this->render('depot/position.html.twig', [
             'depot' => $subAccount,
-            'p' => $depotManager->buildPosition($subAccount, $security),
+            'p' => $depotManager->buildPosition($subAccount, $asset),
         ]);
     }
 

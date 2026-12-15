@@ -2,16 +2,16 @@
 
 namespace App\Lib\Market;
 
-use App\Entity\Security;
-use App\Lib\Depot\SecurityResolver;
+use App\Entity\Asset;
+use App\Lib\Depot\AssetResolver;
 use App\Lib\Manager\DepotManager;
-use App\Repository\SecurityPriceRepository;
-use App\Repository\SecurityRepository;
+use App\Repository\AssetPriceRepository;
+use App\Repository\AssetRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Keeps the daily closes of every security that was ever in a depot, plus the benchmark, up to
+ * Keeps the daily closes of every asset that was ever in a depot, plus the benchmark, up to
  * date: the ticker is looked up once by ISIN, the history is loaded once (from a little before
  * the first booking or snapshot) and afterwards only the missing days are fetched.
  */
@@ -25,59 +25,59 @@ final class PriceUpdater
 
     public function __construct(
         private readonly PriceProvider $provider,
-        private readonly SecurityRepository $securityRepository,
-        private readonly SecurityPriceRepository $priceRepository,
-        private readonly SecurityResolver $securityResolver,
+        private readonly AssetRepository $assetRepository,
+        private readonly AssetPriceRepository $priceRepository,
+        private readonly AssetResolver $assetResolver,
         private readonly DepotManager $depotManager,
         private readonly EntityManagerInterface $entityManager,
         private readonly LoggerInterface $logger,
     ) {
     }
 
-    public function benchmark(): Security
+    public function benchmark(): Asset
     {
-        $security = $this->securityResolver->resolve(self::BENCHMARK_ISIN, self::BENCHMARK_NAME);
+        $asset = $this->assetResolver->resolve(self::BENCHMARK_ISIN, self::BENCHMARK_NAME);
         $this->entityManager->flush();
 
-        return $security;
+        return $asset;
     }
 
     /**
      * Stops asking as soon as the provider refuses requests (rate limit): the rest count as failed.
      *
-     * @return array{securities: int, prices: int, failed: list<string>, unknown: list<string>, rateLimited: bool}
+     * @return array{assets: int, prices: int, failed: list<string>, unknown: list<string>, rateLimited: bool}
      */
     public function updateAll(): array
     {
-        $securities = [];
+        $assets = [];
         foreach ($this->depotManager->getDepots() as $depot) {
-            foreach ($this->securityRepository->findHeldIn($depot) as $security) {
-                $securities[$security->getIsin()] = $security;
+            foreach ($this->assetRepository->findHeldIn($depot) as $asset) {
+                $assets[$asset->getIsin()] = $asset;
             }
         }
-        $starts = array_map($this->firstNeeded(...), $securities);
+        $starts = array_map($this->firstNeeded(...), $assets);
         $benchmark = $this->benchmark();
-        $securities[$benchmark->getIsin()] = $benchmark;
+        $assets[$benchmark->getIsin()] = $benchmark;
         // the benchmark has to reach back to the oldest booking of all
         $starts[$benchmark->getIsin()] = $starts ? min($starts) : $this->firstNeeded($benchmark);
 
-        $stats = ['securities' => 0, 'prices' => 0, 'failed' => [], 'unknown' => [], 'rateLimited' => false];
-        foreach ($securities as $isin => $security) {
+        $stats = ['assets' => 0, 'prices' => 0, 'failed' => [], 'unknown' => [], 'rateLimited' => false];
+        foreach ($assets as $isin => $asset) {
             if ($stats['rateLimited']) {
-                $stats['failed'][] = $security->getName();
+                $stats['failed'][] = $asset->getName();
                 continue;
             }
             try {
-                $stored = $this->update($security, $starts[$isin]);
+                $stored = $this->update($asset, $starts[$isin]);
                 if (null === $stored) {
-                    $stats['unknown'][] = $security->getName();
+                    $stats['unknown'][] = $asset->getName();
                     continue;
                 }
-                ++$stats['securities'];
+                ++$stats['assets'];
                 $stats['prices'] += $stored;
             } catch (PriceProviderException $e) {
                 $this->logger->warning('Price update failed: {message}', ['message' => $e->getMessage()]);
-                $stats['failed'][] = $security->getName();
+                $stats['failed'][] = $asset->getName();
                 $stats['rateLimited'] = 429 === $e->getCode();
             }
         }
@@ -90,41 +90,41 @@ final class PriceUpdater
      *
      * @throws PriceProviderException
      */
-    public function update(Security $security, \DateTimeImmutable $historyFrom): ?int
+    public function update(Asset $asset, \DateTimeImmutable $historyFrom): ?int
     {
-        if (null === $security->getTicker()) {
-            $checked = $security->getTickerCheckedAt();
+        if (null === $asset->getTicker()) {
+            $checked = $asset->getTickerCheckedAt();
             if ($checked && $checked > new \DateTimeImmutable(sprintf('-%d days', self::LOOKUP_RETRY_DAYS))) {
                 return null;
             }
-            $found = $this->provider->findSymbol($security->getIsin());
-            $security->setTicker($found['symbol'] ?? null)->setTickerCheckedAt(new \DateTimeImmutable());
+            $found = $this->provider->findSymbol($asset->getIsin());
+            $asset->setTicker($found['symbol'] ?? null)->setTickerCheckedAt(new \DateTimeImmutable());
             $this->entityManager->flush();
             if (null === $found) {
                 return null;
             }
         }
 
-        $latest = $this->priceRepository->findLatestDate($security);
+        $latest = $this->priceRepository->findLatestDate($asset);
         $from = $latest ? $latest->modify('+1 day') : $historyFrom;
         if ($from > new \DateTimeImmutable('today')) {
             return 0;
         }
 
-        $history = $this->provider->history($security->getTicker(), $from);
-        if ($history['currency'] && $history['currency'] !== $security->getPriceCurrency()) {
-            $security->setPriceCurrency($history['currency']);
+        $history = $this->provider->history($asset->getTicker(), $from);
+        if ($history['currency'] && $history['currency'] !== $asset->getPriceCurrency()) {
+            $asset->setPriceCurrency($history['currency']);
         }
 
-        return $this->priceRepository->store($security, $history['closes']);
+        return $this->priceRepository->store($asset, $history['closes']);
     }
 
     /**
-     * A week before the first booking or snapshot of the security, a year back if it has none.
+     * A week before the first booking or snapshot of the asset, a year back if it has none.
      */
-    private function firstNeeded(Security $security): \DateTimeImmutable
+    private function firstNeeded(Asset $asset): \DateTimeImmutable
     {
-        $first = $this->depotManager->firstActivity($security);
+        $first = $this->depotManager->firstActivity($asset);
 
         return ($first ?? new \DateTimeImmutable(self::DEFAULT_HISTORY))->modify('-7 days')->setTime(0, 0);
     }

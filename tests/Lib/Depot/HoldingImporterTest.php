@@ -2,17 +2,17 @@
 
 namespace App\Tests\Lib\Depot;
 
-use App\Config\SecurityType;
+use App\Config\AssetType;
 use App\Config\SubAccountUsage;
+use App\Entity\Asset;
 use App\Entity\HoldingSnapshot;
-use App\Entity\Security;
 use App\Lib\Depot\HoldingImporter;
 use App\Tests\Support\AppWebTestCase;
 use App\Tests\Support\TestData;
 
 class HoldingImporterTest extends AppWebTestCase
 {
-    public function testFirstImportCreatesSecuritiesAndTheDaySnapshot(): void
+    public function testFirstImportCreatesAssetsAndTheDaySnapshot(): void
     {
         $depot = $this->depot();
 
@@ -23,17 +23,17 @@ class HoldingImporterTest extends AppWebTestCase
         ], $depot, new \DateTimeImmutable('2026-12-01'));
 
         self::assertSame(2, $stats->positions);
-        self::assertSame(2, $stats->newSecurities);
+        self::assertSame(2, $stats->newAssets);
         self::assertSame(1, $stats->skipped);
         self::assertSame(407070 + 2158975, $stats->value, 'bank value wins, quantity × price otherwise');
 
-        $msft = $this->em->getRepository(Security::class)->findOneBy(['isin' => 'US5949181045']);
+        $msft = $this->em->getRepository(Asset::class)->findOneBy(['isin' => 'US5949181045']);
         self::assertSame('870747', $msft->getWkn());
-        self::assertSame(SecurityType::STOCK, $msft->getType());
-        $etf = $this->em->getRepository(Security::class)->findOneBy(['isin' => 'IE00BK5BQT80']);
-        self::assertSame(SecurityType::ETF, $etf->getType());
+        self::assertSame(AssetType::STOCK, $msft->getType());
+        $etf = $this->em->getRepository(Asset::class)->findOneBy(['isin' => 'IE00BK5BQT80']);
+        self::assertSame(AssetType::ETF, $etf->getType());
 
-        $snapshot = $this->em->getRepository(HoldingSnapshot::class)->findOneBy(['security' => $etf]);
+        $snapshot = $this->em->getRepository(HoldingSnapshot::class)->findOneBy(['asset' => $etf]);
         self::assertSame('162.500000', $snapshot->getQuantity());
         self::assertSame('132.8600', $snapshot->getPrice());
         self::assertSame('98.4000', $snapshot->getAcquisitionPrice());
@@ -51,7 +51,7 @@ class HoldingImporterTest extends AppWebTestCase
         $importer->import([$msft(450.00), $siemens], $depot, new \DateTimeImmutable('2026-12-02 08:00'));
         $stats = $importer->import([$msft(452.30)], $depot, new \DateTimeImmutable('2026-12-02 17:30'));
 
-        self::assertSame(0, $stats->newSecurities);
+        self::assertSame(0, $stats->newAssets);
         $repository = $this->em->getRepository(HoldingSnapshot::class);
         $today = $repository->findBy(['subAccount' => $depot, 'date' => new \DateTimeImmutable('2026-12-02')]);
         self::assertCount(1, $today, 'Siemens was sold during the day');
@@ -60,18 +60,18 @@ class HoldingImporterTest extends AppWebTestCase
         self::assertSame(['2026-12-01' => 396000 + 300510, '2026-12-02' => 407070], $repository->getValueByDay($depot));
     }
 
-    public function testDepotListingNamesASecurityCreatedFromABooking(): void
+    public function testDepotListingNamesAnAssetCreatedFromABooking(): void
     {
         $depot = $this->depot();
-        static::getContainer()->get(\App\Lib\Depot\SecurityResolver::class)->resolve('IE00BK5BQT80');
+        static::getContainer()->get(\App\Lib\Depot\AssetResolver::class)->resolve('IE00BK5BQT80');
         $this->em->flush();
 
         $this->importer()->import([TestData::holding('IE00BK5BQT80', 'A2PKXG', 'VANGUARD FTSE ALL-WORLD U.ETF', 1, 100.0, null)], $depot);
 
-        $security = $this->em->getRepository(Security::class)->findOneBy(['isin' => 'IE00BK5BQT80']);
-        self::assertSame('VANGUARD FTSE ALL-WORLD U.ETF', $security->getName());
-        self::assertSame(SecurityType::ETF, $security->getType());
-        self::assertSame('A2PKXG', $security->getWkn());
+        $asset = $this->em->getRepository(Asset::class)->findOneBy(['isin' => 'IE00BK5BQT80']);
+        self::assertSame('VANGUARD FTSE ALL-WORLD U.ETF', $asset->getName());
+        self::assertSame(AssetType::ETF, $asset->getType());
+        self::assertSame('A2PKXG', $asset->getWkn());
     }
 
     private function depot()

@@ -2,8 +2,8 @@
 
 namespace App\Entity;
 
-use App\Config\SecurityTransactionType;
-use App\Repository\SecurityTransactionRepository;
+use App\Config\AssetTransactionType;
+use App\Repository\AssetTransactionRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -15,9 +15,9 @@ use Doctrine\ORM\Mapping as ORM;
  * Without a booking it was entered by hand. A recognized one that turned out wrong is
  * marked ignored instead of deleted, so the recognition does not pick the booking up again.
  */
-#[ORM\Entity(repositoryClass: SecurityTransactionRepository::class)]
-#[ORM\Index(name: 'idx_security_transaction_date', columns: ['transaction_date'])]
-class SecurityTransaction
+#[ORM\Entity(repositoryClass: AssetTransactionRepository::class)]
+#[ORM\Index(name: 'idx_asset_transaction_date', columns: ['transaction_date'])]
+class AssetTransaction
 {
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -30,14 +30,14 @@ class SecurityTransaction
 
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false)]
-    private ?Security $security = null;
+    private ?Asset $asset = null;
 
     #[ORM\OneToOne]
     #[ORM\JoinColumn(unique: true, onDelete: 'CASCADE')]
     private ?Transaction $transaction = null;
 
-    #[ORM\Column(length: 8, enumType: SecurityTransactionType::class)]
-    private ?SecurityTransactionType $type = null;
+    #[ORM\Column(length: 8, enumType: AssetTransactionType::class)]
+    private ?AssetTransactionType $type = null;
 
     #[ORM\Column(name: 'transaction_date', type: Types::DATE_IMMUTABLE)]
     private ?\DateTimeImmutable $date = null;
@@ -68,14 +68,14 @@ class SecurityTransaction
         return $this;
     }
 
-    public function getSecurity(): ?Security
+    public function getAsset(): ?Asset
     {
-        return $this->security;
+        return $this->asset;
     }
 
-    public function setSecurity(Security $security): static
+    public function setAsset(Asset $asset): static
     {
-        $this->security = $security;
+        $this->asset = $asset;
 
         return $this;
     }
@@ -92,12 +92,12 @@ class SecurityTransaction
         return $this;
     }
 
-    public function getType(): ?SecurityTransactionType
+    public function getType(): ?AssetTransactionType
     {
         return $this->type;
     }
 
-    public function setType(SecurityTransactionType $type): static
+    public function setType(AssetTransactionType $type): static
     {
         $this->type = $type;
 

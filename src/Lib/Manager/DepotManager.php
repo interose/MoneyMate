@@ -2,19 +2,19 @@
 
 namespace App\Lib\Manager;
 
+use App\Config\AssetTransactionType;
 use App\Config\SubAccountUsage;
-use App\Config\SecurityTransactionType;
+use App\Entity\Asset;
+use App\Entity\AssetTransaction;
 use App\Entity\HoldingSnapshot;
-use App\Entity\Security;
-use App\Entity\SecurityTransaction;
 use App\Entity\StockChampion;
 use App\Entity\SubAccount;
 use App\Lib\Depot\ReturnCalculator;
 use App\Lib\Market\PriceUpdater;
-use App\Repository\SecurityPriceRepository;
-use App\Repository\SecurityRepository;
+use App\Repository\AssetPriceRepository;
+use App\Repository\AssetRepository;
+use App\Repository\AssetTransactionRepository;
 use App\Repository\HoldingSnapshotRepository;
-use App\Repository\SecurityTransactionRepository;
 use App\Repository\StockChampionRepository;
 use App\Repository\SubAccountRepository;
 
@@ -32,9 +32,9 @@ final class DepotManager
         private readonly SubAccountRepository $subAccountRepository,
         private readonly HoldingSnapshotRepository $snapshotRepository,
         private readonly StockChampionRepository $championRepository,
-        private readonly SecurityTransactionRepository $securityTransactionRepository,
-        private readonly SecurityPriceRepository $priceRepository,
-        private readonly SecurityRepository $securityRepository,
+        private readonly AssetTransactionRepository $assetTransactionRepository,
+        private readonly AssetPriceRepository $priceRepository,
+        private readonly AssetRepository $assetRepository,
     ) {
     }
 
@@ -53,13 +53,13 @@ final class DepotManager
         $champions = $this->champions($snapshots);
 
         $total = array_sum(array_map(static fn (HoldingSnapshot $s): int => $s->getValue(), $snapshots));
-        $bookings = $this->securityTransactionRepository->findLatest($depot);
-        $bySecurity = [];
+        $bookings = $this->assetTransactionRepository->findLatest($depot);
+        $byAsset = [];
         foreach ($bookings as $booking) {
-            $bySecurity[$booking->getSecurity()->getId()][] = $booking;
+            $byAsset[$booking->getAsset()->getId()][] = $booking;
         }
         $positions = array_map(fn (HoldingSnapshot $s): array => $this->position($s, $total, $champions)
-            + $this->returns($bySecurity[$s->getSecurity()->getId()] ?? [], $s->getValue(), $this->cost($s)), $snapshots);
+            + $this->returns($byAsset[$s->getAsset()->getId()] ?? [], $s->getValue(), $this->cost($s)), $snapshots);
         usort($positions, static fn (array $a, array $b): int => $b['value'] <=> $a['value']);
 
         $withCost = array_filter($positions, static fn (array $p): bool => null !== $p['cost']);
@@ -85,18 +85,18 @@ final class DepotManager
             'bookings' => $this->bookings($depot),
             'returns' => $returns = $this->returns($bookings, $total, $withCost ? $cost : null),
             'benchmark' => $returns['complete'] ? $this->benchmark($bookings, $total) : null,
-            'forecast' => $this->dividendForecast($bookings, array_map(static fn (HoldingSnapshot $s): int => $s->getSecurity()->getId(), $snapshots)),
+            'forecast' => $this->dividendForecast($bookings, array_map(static fn (HoldingSnapshot $s): int => $s->getAsset()->getId(), $snapshots)),
         ];
     }
 
     /**
-     * First booking or snapshot of a security in any depot.
+     * First booking or snapshot of an asset in any depot.
      */
-    public function firstActivity(Security $security): ?\DateTimeImmutable
+    public function firstActivity(Asset $asset): ?\DateTimeImmutable
     {
         $dates = array_filter([
-            $this->securityTransactionRepository->findFirstDate($security),
-            $this->snapshotRepository->findFirstDate($security),
+            $this->assetTransactionRepository->findFirstDate($asset),
+            $this->snapshotRepository->findFirstDate($asset),
         ]);
 
         return $dates ? min($dates) : null;
@@ -142,10 +142,10 @@ final class DepotManager
      * position still held, one year later, same amount (an estimate: no announced dates,
      * no change in the number of shares).
      *
-     * @param SecurityTransaction[] $bookings active bookings of the depot
-     * @param int[]                 $heldIds  security ids in the latest snapshot
+     * @param AssetTransaction[] $bookings active bookings of the depot
+     * @param int[]                 $heldIds  asset ids in the latest snapshot
      *
-     * @return array{upcoming: list<array{date: \DateTimeImmutable, security: Security, amount: int}>, months: list<array{month: \DateTimeImmutable, amount: int}>, total: int}
+     * @return array{upcoming: list<array{date: \DateTimeImmutable, asset: Asset, amount: int}>, months: list<array{month: \DateTimeImmutable, amount: int}>, total: int}
      */
     private function dividendForecast(array $bookings, array $heldIds): array
     {
@@ -153,12 +153,12 @@ final class DepotManager
         $since = $today->modify('-12 months');
         $upcoming = [];
         foreach ($bookings as $booking) {
-            if (SecurityTransactionType::DIVIDEND === $booking->getType()
+            if (AssetTransactionType::DIVIDEND === $booking->getType()
                 && $booking->getDate() >= $since
-                && in_array($booking->getSecurity()->getId(), $heldIds, true)) {
+                && in_array($booking->getAsset()->getId(), $heldIds, true)) {
                 $date = $booking->getDate()->modify('+1 year');
                 if ($date >= $today) {
-                    $upcoming[] = ['date' => $date, 'security' => $booking->getSecurity(), 'amount' => $booking->getAmount()];
+                    $upcoming[] = ['date' => $date, 'asset' => $booking->getAsset(), 'amount' => $booking->getAmount()];
                 }
             }
         }
@@ -187,33 +187,33 @@ final class DepotManager
     /**
      * One position, also one that was sold completely (no value today).
      */
-    public function buildPosition(SubAccount $depot, Security $security): array
+    public function buildPosition(SubAccount $depot, Asset $asset): array
     {
         $latestDate = $this->snapshotRepository->findLatestDate($depot);
-        $snapshot = $this->snapshotRepository->findLatestForSecurity($depot, $security);
+        $snapshot = $this->snapshotRepository->findLatestForAsset($depot, $asset);
         $held = $snapshot && $latestDate && $snapshot->getDate() == $latestDate;
-        $bookings = $this->securityTransactionRepository->findForSecurity($depot, $security);
-        $active = array_values(array_filter($bookings, static fn (SecurityTransaction $b): bool => !$b->isIgnored()));
+        $bookings = $this->assetTransactionRepository->findForAsset($depot, $asset);
+        $active = array_values(array_filter($bookings, static fn (AssetTransaction $b): bool => !$b->isIgnored()));
         $value = $held ? $snapshot->getValue() : 0;
         $cost = $held ? $this->cost($snapshot) : null;
         $depotValue = $latestDate ? array_sum(array_map(static fn (HoldingSnapshot $s): int => $s->getValue(), $this->snapshotRepository->findForDay($depot, $latestDate))) : 0;
 
         $dividends = $byYear = [];
         foreach ($active as $booking) {
-            if (SecurityTransactionType::DIVIDEND === $booking->getType()) {
+            if (AssetTransactionType::DIVIDEND === $booking->getType()) {
                 $dividends[] = $booking;
                 $year = $booking->getDate()->format('Y');
                 $byYear[$year] = ($byYear[$year] ?? 0) + $booking->getAmount();
             }
         }
-        $history = $this->snapshotRepository->getValueByDayForSecurity($depot, $security);
-        $champion = $security->getWkn() ? $this->championRepository->findOneBy(['wkn' => $security->getWkn()]) : null;
+        $history = $this->snapshotRepository->getValueByDayForAsset($depot, $asset);
+        $champion = $asset->getWkn() ? $this->championRepository->findOneBy(['wkn' => $asset->getWkn()]) : null;
         $returns = $this->returns($active, $value, $cost);
         $first = $returns['firstBooking'] ?? ($history ? new \DateTimeImmutable(array_key_first($history)) : null);
-        $prices = $this->priceRepository->getSeries($security, ($first ?? new \DateTimeImmutable('-1 year'))->modify('-30 days'));
+        $prices = $this->priceRepository->getSeries($asset, ($first ?? new \DateTimeImmutable('-1 year'))->modify('-30 days'));
 
         return [
-            'security' => $security,
+            'asset' => $asset,
             'held' => $held,
             'snapshot' => $held ? $snapshot : null,
             'value' => $value,
@@ -221,7 +221,7 @@ final class DepotManager
             'gain' => null !== $cost ? $value - $cost : null,
             'gainPercent' => $cost ? ($value - $cost) / $cost * 100 : null,
             'weight' => $depotValue > 0 ? $value / $depotValue * 100 : 0.0,
-            'dividends' => array_sum(array_map(static fn (SecurityTransaction $b): int => $b->getAmount(), $dividends)),
+            'dividends' => array_sum(array_map(static fn (AssetTransaction $b): int => $b->getAmount(), $dividends)),
             'dividendsByYear' => $byYear,
             'firstDividend' => $dividends[0] ?? null,
             'bookings' => array_reverse($bookings),
@@ -237,7 +237,7 @@ final class DepotManager
      * Buys and sells on the price chart: at the booked price when the pieces are known,
      * otherwise at that day's close.
      *
-     * @param SecurityTransaction[] $bookings
+     * @param AssetTransaction[] $bookings
      * @param array<string, float>  $prices
      *
      * @return list<array{date: string, value: float, type: string, label: string}>
@@ -246,7 +246,7 @@ final class DepotManager
     {
         $markers = [];
         foreach ($bookings as $booking) {
-            if (SecurityTransactionType::DIVIDEND === $booking->getType()) {
+            if (AssetTransactionType::DIVIDEND === $booking->getType()) {
                 continue;
             }
             $price = $booking->getQuantity() > 0
@@ -270,13 +270,13 @@ final class DepotManager
      * The same money in the benchmark: every buy buys benchmark units at that day's close,
      * every sale and dividend sells them. Null while the benchmark prices don't reach back far enough.
      *
-     * @param SecurityTransaction[] $bookings active ones
+     * @param AssetTransaction[] $bookings active ones
      *
      * @return array{name: string, value: int, irr: ?float, asOf: \DateTimeImmutable}|null
      */
     private function benchmark(array $bookings, int $value): ?array
     {
-        $benchmark = $this->securityRepository->findOneBy(['isin' => PriceUpdater::BENCHMARK_ISIN]);
+        $benchmark = $this->assetRepository->findOneBy(['isin' => PriceUpdater::BENCHMARK_ISIN]);
         $prices = $benchmark ? $this->priceRepository->getSeries($benchmark) : [];
         if ([] === $prices || [] === $bookings) {
             return null;
@@ -288,7 +288,7 @@ final class DepotManager
             if (null === $close) {
                 return null;
             }
-            $units += (SecurityTransactionType::BUY === $booking->getType() ? 1 : -1) * $booking->getAmount() / $close;
+            $units += (AssetTransactionType::BUY === $booking->getType() ? 1 : -1) * $booking->getAmount() / $close;
         }
         $benchmarkValue = (int) round(max(0.0, $units) * end($prices));
         $flows = ReturnCalculator::cashFlows($bookings, $benchmarkValue, new \DateTimeImmutable('today'));
@@ -326,13 +326,13 @@ final class DepotManager
      * IRR and total return from the bookings; reason says why the IRR is missing
      * (incomplete | short | none).
      *
-     * @param SecurityTransaction[] $bookings
+     * @param AssetTransaction[] $bookings
      *
      * @return array{irr: ?float, irrReason: ?string, complete: bool, totalReturn: ?int, firstBooking: ?\DateTimeImmutable}
      */
     private function returns(array $bookings, int $value, ?int $cost): array
     {
-        $bookings = array_values(array_filter($bookings, static fn (SecurityTransaction $b): bool => !$b->isIgnored()));
+        $bookings = array_values(array_filter($bookings, static fn (AssetTransaction $b): bool => !$b->isIgnored()));
         $complete = ReturnCalculator::isComplete($bookings, $cost);
         $flows = ReturnCalculator::cashFlows($bookings, $value, new \DateTimeImmutable('today'));
         $irr = $complete && ReturnCalculator::spanDays($flows) >= ReturnCalculator::MIN_DAYS ? ReturnCalculator::irr($flows) : null;
@@ -362,12 +362,12 @@ final class DepotManager
 
     private function bookings(SubAccount $depot): array
     {
-        $all = $this->securityTransactionRepository->sumByType($depot);
-        $year = $this->securityTransactionRepository->sumByType($depot, new \DateTimeImmutable('-12 months midnight'));
+        $all = $this->assetTransactionRepository->sumByType($depot);
+        $year = $this->assetTransactionRepository->sumByType($depot, new \DateTimeImmutable('-12 months midnight'));
 
         return [
-            'latest' => $this->securityTransactionRepository->findLatest($depot, 12),
-            'count' => $this->securityTransactionRepository->countActive($depot),
+            'latest' => $this->assetTransactionRepository->findLatest($depot, 12),
+            'count' => $this->assetTransactionRepository->countActive($depot),
             'bought' => $all['buy'],
             'sold' => $all['sell'],
             'netInvested' => $all['buy'] - $all['sell'],
@@ -382,12 +382,12 @@ final class DepotManager
      */
     private function position(HoldingSnapshot $snapshot, int $total, array $champions): array
     {
-        $security = $snapshot->getSecurity();
+        $asset = $snapshot->getAsset();
         $value = $snapshot->getValue();
         $cost = $this->cost($snapshot);
 
         return [
-            'security' => $security,
+            'asset' => $asset,
             'quantity' => $snapshot->getQuantity(),
             'price' => $snapshot->getPrice(),
             'acquisitionPrice' => $snapshot->getAcquisitionPrice(),
@@ -397,7 +397,7 @@ final class DepotManager
             'gain' => null !== $cost ? $value - $cost : null,
             'gainPercent' => $cost ? ($value - $cost) / $cost * 100 : null,
             'weight' => $total > 0 ? $value / $total * 100 : 0.0,
-            'champion' => $champions[$security->getWkn()] ?? null,
+            'champion' => $champions[$asset->getWkn()] ?? null,
         ];
     }
 
@@ -408,7 +408,7 @@ final class DepotManager
     {
         $groups = [];
         foreach ($positions as $position) {
-            $label = $position['security']->getType()->label();
+            $label = $position['asset']->getType()->label();
             $groups[$label] = ($groups[$label] ?? 0) + $position['value'];
         }
         arsort($groups);
@@ -427,7 +427,7 @@ final class DepotManager
      */
     private function champions(array $snapshots): array
     {
-        $wkns = array_filter(array_map(static fn (HoldingSnapshot $s): ?string => $s->getSecurity()->getWkn(), $snapshots));
+        $wkns = array_filter(array_map(static fn (HoldingSnapshot $s): ?string => $s->getAsset()->getWkn(), $snapshots));
         $champions = [];
         foreach ($wkns ? $this->championRepository->findBy(['wkn' => array_values($wkns)]) : [] as $champion) {
             $champions[$champion->getWkn()] = $champion;

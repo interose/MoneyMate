@@ -2,9 +2,9 @@
 
 namespace App\Form;
 
-use App\Config\SecurityTransactionType as BookingType;
-use App\Entity\SecurityTransaction;
-use App\Lib\Depot\SecurityResolver;
+use App\Config\AssetTransactionType as BookingType;
+use App\Entity\AssetTransaction;
+use App\Lib\Depot\AssetResolver;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
 use Symfony\Component\Form\Extension\Core\Type\EnumType;
@@ -19,35 +19,35 @@ use Symfony\Component\Validator\Constraints\Positive;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
- * A buy, sell or dividend of a depot, entered or corrected by hand. The security is chosen by
+ * A buy, sell or dividend of a depot, entered or corrected by hand. The asset is chosen by
  * ISIN (created if unknown); its name can be fixed here too. Option "isin" prefills a new one.
  */
-class SecurityTransactionType extends AbstractType
+class AssetTransactionType extends AbstractType
 {
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        $security = $builder->getData()?->getSecurity();
+        $asset = $builder->getData()?->getAsset();
 
         $builder
             ->add('isin', TextType::class, [
                 'label' => 'ISIN',
                 'mapped' => false,
-                'data' => $security?->getIsin() ?? $options['isin'],
+                'data' => $asset?->getIsin() ?? $options['isin'],
                 'empty_data' => '',
                 'constraints' => [
                     new NotBlank(),
                     new Callback(function (?string $isin, ExecutionContextInterface $context): void {
-                        if ($isin && !SecurityResolver::isValidIsin($isin)) {
+                        if ($isin && !AssetResolver::isValidIsin($isin)) {
                             $context->addViolation('This is not a valid ISIN.');
                         }
                     }),
                 ],
             ])
-            ->add('securityName', TextType::class, [
+            ->add('assetName', TextType::class, [
                 'label' => 'Name',
                 'mapped' => false,
                 'required' => false,
-                'data' => $security && $security->getName() !== $security->getIsin() ? $security->getName() : null,
+                'data' => $asset && $asset->getName() !== $asset->getIsin() ? $asset->getName() : null,
             ])
             ->add('type', EnumType::class, [
                 'label' => 'Type',
@@ -84,7 +84,7 @@ class SecurityTransactionType extends AbstractType
     public function configureOptions(OptionsResolver $resolver): void
     {
         $resolver->setDefaults([
-            'data_class' => SecurityTransaction::class,
+            'data_class' => AssetTransaction::class,
             'attr' => ['novalidate' => true],
             'isin' => null,
         ]);

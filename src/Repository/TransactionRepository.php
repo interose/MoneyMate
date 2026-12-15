@@ -2,7 +2,7 @@
 
 namespace App\Repository;
 
-use App\Entity\SecurityTransaction;
+use App\Entity\AssetTransaction;
 use App\Entity\SubAccount;
 use App\Entity\Transaction;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -163,21 +163,21 @@ SQL;
 
     /**
      * Bookings of the given accounts that mention one of the terms (ISIN, WKN) and are not
-     * yet linked to a security transaction. The caller checks word boundaries.
+     * yet linked to an asset transaction. The caller checks word boundaries.
      *
      * @param SubAccount[] $accounts
      * @param string[]     $terms
      *
      * @return Transaction[] oldest first
      */
-    public function findSecurityBookingCandidates(array $accounts, array $terms): array
+    public function findAssetBookingCandidates(array $accounts, array $terms): array
     {
         if ([] === $accounts || [] === $terms) {
             return [];
         }
 
         $qb = $this->createQueryBuilder('t')
-            ->leftJoin(SecurityTransaction::class, 'st', 'ON', 'st.transaction = t')
+            ->leftJoin(AssetTransaction::class, 'st', 'ON', 'st.transaction = t')
             ->andWhere('st.id IS NULL')
             ->andWhere('t.subAccount IN (:accounts)')
             ->setParameter('accounts', $accounts)

@@ -2,9 +2,9 @@
 
 namespace App\Lib\Manager;
 
-use App\Entity\SecurityTransaction;
+use App\Entity\AssetTransaction;
 use App\Entity\SubAccount;
-use App\Lib\Depot\SecurityResolver;
+use App\Lib\Depot\AssetResolver;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -14,22 +14,22 @@ final class DepotBookingManager
 {
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
-        private readonly SecurityResolver $securityResolver,
+        private readonly AssetResolver $assetResolver,
     ) {
     }
 
     /**
-     * Creates (no depot yet) or updates a booking; an unknown ISIN creates the security.
+     * Creates (no depot yet) or updates a booking; an unknown ISIN creates the asset.
      */
-    public function save(SubAccount $depot, SecurityTransaction $booking, string $isin, ?string $name): void
+    public function save(SubAccount $depot, AssetTransaction $booking, string $isin, ?string $name): void
     {
-        $security = $this->securityResolver->resolve($isin, $name);
+        $asset = $this->assetResolver->resolve($isin, $name);
         $name = trim((string) $name);
-        if ('' !== $name && $name !== $security->getName()) {
-            $security->setName($name);
+        if ('' !== $name && $name !== $asset->getName()) {
+            $asset->setName($name);
         }
 
-        $booking->setDepot($depot)->setSecurity($security);
+        $booking->setDepot($depot)->setAsset($asset);
         if (null !== $booking->getQuantity()) {
             // same scale as the column, like the recognition stores it
             $booking->setQuantity(number_format((float) $booking->getQuantity(), 6, '.', ''));
@@ -44,7 +44,7 @@ final class DepotBookingManager
      *
      * @return bool true if deleted, false if ignored
      */
-    public function remove(SecurityTransaction $booking): bool
+    public function remove(AssetTransaction $booking): bool
     {
         $manual = $booking->isManual();
         $manual ? $this->entityManager->remove($booking) : $booking->setIgnored(true);
@@ -53,7 +53,7 @@ final class DepotBookingManager
         return $manual;
     }
 
-    public function restore(SecurityTransaction $booking): void
+    public function restore(AssetTransaction $booking): void
     {
         $booking->setIgnored(false);
         $this->entityManager->flush();

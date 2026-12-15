@@ -2,17 +2,17 @@
 
 namespace App\Entity;
 
-use App\Config\SecurityType;
-use App\Repository\SecurityRepository;
+use App\Config\AssetType;
+use App\Repository\AssetRepository;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * A security held in a depot, identified by its ISIN.
+ * An asset held in a depot, identified by its ISIN.
  */
-#[ORM\Entity(repositoryClass: SecurityRepository::class)]
-#[ORM\Table(name: 'security')]
-#[ORM\UniqueConstraint(name: 'uniq_security_isin', columns: ['isin'])]
-class Security
+#[ORM\Entity(repositoryClass: AssetRepository::class)]
+#[ORM\Table(name: 'asset')]
+#[ORM\UniqueConstraint(name: 'uniq_asset_isin', columns: ['isin'])]
+class Asset
 {
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -28,8 +28,8 @@ class Security
     #[ORM\Column(length: 255)]
     private ?string $name = null;
 
-    #[ORM\Column(length: 8, enumType: SecurityType::class)]
-    private SecurityType $type = SecurityType::STOCK;
+    #[ORM\Column(length: 8, enumType: AssetType::class)]
+    private AssetType $type = AssetType::STOCK;
 
     /** Symbol at the price provider (e.g. "NVD.DE"), found by ISIN */
     #[ORM\Column(length: 24, nullable: true)]
@@ -83,12 +83,12 @@ class Security
         return $this;
     }
 
-    public function getType(): SecurityType
+    public function getType(): AssetType
     {
         return $this->type;
     }
 
-    public function setType(SecurityType $type): static
+    public function setType(AssetType $type): static
     {
         $this->type = $type;
 

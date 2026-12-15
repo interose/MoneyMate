@@ -2,15 +2,15 @@
 
 namespace App\Lib\Depot;
 
-use App\Config\SecurityTransactionType;
-use App\Config\SecurityType;
+use App\Config\AssetTransactionType;
+use App\Config\AssetType;
 use App\Config\SubAccountUsage;
-use App\Entity\Security;
-use App\Entity\SecurityTransaction;
+use App\Entity\Asset;
+use App\Entity\AssetTransaction;
 use App\Entity\SubAccount;
 use App\Entity\Transaction;
 use App\Lib\Manager\SettingsManager;
-use App\Repository\SecurityRepository;
+use App\Repository\AssetRepository;
 use App\Repository\SubAccountRepository;
 use App\Repository\TransactionRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -18,13 +18,13 @@ use Doctrine\ORM\EntityManagerInterface;
 /**
  * Finds the buys, sells and dividends of a depot's positions in the bookings of its clearing
  * account (the main account if none is set) by ISIN or WKN in the booking text. Bookings that
- * look like securities business and name an unknown ISIN create that security, so positions
+ * look like depot business and name an unknown ISIN create that asset, so positions
  * sold before the first depot fetch are found as well. A booking is linked at most once;
  * wrong ones are marked ignored on the bookings page, never removed by the recognition.
  *
  * Direction and wording decide the type: money out is a buy (Kauf, Wertpapier, Sparplan …),
  * money in a dividend (Dividende, Ertrag, Ausschüttung …) or a sale (Verkauf, Wertpapiergutschrift …).
- * Anything else that mentions a security is left out, e.g. tax bookings or the direct debit
+ * Anything else that mentions an asset is left out, e.g. tax bookings or the direct debit
  * that moves money onto the clearing account for a savings plan.
  */
 final class BookingMatcher
@@ -32,9 +32,9 @@ final class BookingMatcher
     private const DIVIDEND_WORDS = '/dividend|ertrag|aussch(ü|ue)ttung|zinsgutschrift|kupon|coupon|distribution/i';
     private const SELL_WORDS = '/verkauf|wertpapiergutschrift|r(ü|ue)ckzahlung|tilgung|einl(ö|oe)sung|sale/i';
     private const BUY_WORDS = '/kauf|wertpapier|sparplan|abrechnung|zeichnung|order|purchase/i';
-    /** Pre-filter for bookings that may name an unknown security (the ISIN check digit decides) */
-    private const SECURITIES_WORDS = ['wertpapier', 'kauf', 'ertrag', 'dividend', 'aussch', 'sparplan', 'stk', 'isin'];
-    /** Booking words stripped when guessing a security name from the text before its ISIN */
+    /** Pre-filter for bookings that may name an unknown asset (the ISIN check digit decides) */
+    private const ASSET_WORDS = ['wertpapier', 'kauf', 'ertrag', 'dividend', 'aussch', 'sparplan', 'stk', 'isin'];
+    /** Booking words stripped when guessing an asset name from the text before its ISIN */
     private const NAME_NOISE = '/\b(wertpapier\w*|wp-?\w*|kauf|verkauf|ertrag\w*|dividende\w*|zins\w*|aussch(ü|ue)ttung\w*|sparplan\w*|gutschrift|abrechnung|order\w*|depot\w*|isin|wkn|stk\.?|st(ü|ue)ck)\b/iu';
     private const SKIP_WORDS = '/vorabpauschale|steuerbuchung|steuerkorrektur|steuererstattung|kapitalertragsteuer\s*nachbelastung|depotgeb(ü|ue)hr/i';
     /** "STK 9" is the usual form, "9 STK" the fallback */
@@ -46,10 +46,10 @@ final class BookingMatcher
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly SubAccountRepository $subAccountRepository,
-        private readonly SecurityRepository $securityRepository,
+        private readonly AssetRepository $assetRepository,
         private readonly TransactionRepository $transactionRepository,
         private readonly SettingsManager $settingsManager,
-        private readonly SecurityResolver $securityResolver,
+        private readonly AssetResolver $assetResolver,
     ) {
     }
 
@@ -73,39 +73,39 @@ final class BookingMatcher
      */
     public function match(SubAccount $depot): int
     {
-        $securities = $this->securityRepository->findHeldIn($depot);
+        $assets = $this->assetRepository->findHeldIn($depot);
         $accounts = $this->clearingAccounts($depot);
         $terms = [];
-        foreach ($securities as $security) {
-            $terms[] = $security->getIsin();
-            if ($security->getWkn()) {
-                $terms[] = $security->getWkn();
+        foreach ($assets as $asset) {
+            $terms[] = $asset->getIsin();
+            if ($asset->getWkn()) {
+                $terms[] = $asset->getWkn();
             }
         }
 
-        $this->repairNames($securities);
+        $this->repairNames($assets);
 
         $found = 0;
-        foreach ($this->transactionRepository->findSecurityBookingCandidates($accounts, array_merge($terms, self::SECURITIES_WORDS)) as $booking) {
+        foreach ($this->transactionRepository->findAssetBookingCandidates($accounts, array_merge($terms, self::ASSET_WORDS)) as $booking) {
             $text = self::text($booking);
-            $security = $this->findMentioned($securities, $text);
-            $isins = $security ? [] : SecurityResolver::findIsins($text);
-            $type = $security || $isins ? self::type($booking, $text) : null;
+            $asset = $this->findMentioned($assets, $text);
+            $isins = $asset ? [] : AssetResolver::findIsins($text);
+            $type = $asset || $isins ? self::type($booking, $text) : null;
             if (null === $type) {
                 continue;
             }
-            if (null === $security) {
-                $security = $this->securityResolver->resolve($isins[0], self::nameBefore($booking, $isins[0]));
-                $securities[] = $security;
+            if (null === $asset) {
+                $asset = $this->assetResolver->resolve($isins[0], self::nameBefore($booking, $isins[0]));
+                $assets[] = $asset;
             }
 
-            $this->entityManager->persist((new SecurityTransaction())
+            $this->entityManager->persist((new AssetTransaction())
                 ->setDepot($depot)
-                ->setSecurity($security)
+                ->setAsset($asset)
                 ->setTransaction($booking)
                 ->setType($type)
                 ->setDate(\DateTimeImmutable::createFromInterface($booking->getBookingDate())->setTime(0, 0))
-                ->setQuantity(SecurityTransactionType::DIVIDEND === $type ? null : self::quantity($text))
+                ->setQuantity(AssetTransactionType::DIVIDEND === $type ? null : self::quantity($text))
                 ->setAmount(abs((int) $booking->getAmount())));
             ++$found;
         }
@@ -115,26 +115,26 @@ final class BookingMatcher
     }
 
     /**
-     * Securities created from a booking keep the ISIN (or, before this check existed, a piece of
+     * Assets created from a booking keep the ISIN (or, before this check existed, a piece of
      * booking text like "SVWZ+Zins") as name until a depot listing names them: guess again from
      * one of their bookings.
      *
-     * @param Security[] $securities
+     * @param Asset[] $assets
      */
-    private function repairNames(array $securities): void
+    private function repairNames(array $assets): void
     {
-        foreach ($securities as $security) {
-            $name = (string) $security->getName();
-            if ($name !== $security->getIsin() && !preg_match('/^[A-Z]{4}\+/', $name)) {
+        foreach ($assets as $asset) {
+            $name = (string) $asset->getName();
+            if ($name !== $asset->getIsin() && !preg_match('/^[A-Z]{4}\+/', $name)) {
                 continue;
             }
-            $linked = $this->entityManager->getRepository(SecurityTransaction::class)->createQueryBuilder('st')
-                ->andWhere('st.security = :security')->andWhere('st.transaction IS NOT NULL')
-                ->setParameter('security', $security)->setMaxResults(1)
+            $linked = $this->entityManager->getRepository(AssetTransaction::class)->createQueryBuilder('st')
+                ->andWhere('st.asset = :asset')->andWhere('st.transaction IS NOT NULL')
+                ->setParameter('asset', $asset)->setMaxResults(1)
                 ->getQuery()->getOneOrNullResult();
-            $guess = $linked ? self::nameBefore($linked->getTransaction(), $security->getIsin()) : null;
+            $guess = $linked ? self::nameBefore($linked->getTransaction(), $asset->getIsin()) : null;
             if ($guess) {
-                $security->setName($guess)->setType(SecurityType::guess($guess));
+                $asset->setName($guess)->setType(AssetType::guess($guess));
             }
         }
     }
@@ -154,19 +154,19 @@ final class BookingMatcher
     /**
      * The ISIN wins; a WKN must stand as a word of its own (it is only six characters).
      *
-     * @param Security[] $securities
+     * @param Asset[] $assets
      */
-    private function findMentioned(array $securities, string $text): ?Security
+    private function findMentioned(array $assets, string $text): ?Asset
     {
         // banks glue the ISIN to the words around it ("Kauf ISINIE00BYZK4552ISHS …"); 12 characters are unique enough
-        foreach ($securities as $security) {
-            if (str_contains(strtoupper($text), $security->getIsin())) {
-                return $security;
+        foreach ($assets as $asset) {
+            if (str_contains(strtoupper($text), $asset->getIsin())) {
+                return $asset;
             }
         }
-        foreach ($securities as $security) {
-            if ($security->getWkn() && self::mentions($text, $security->getWkn())) {
-                return $security;
+        foreach ($assets as $asset) {
+            if ($asset->getWkn() && self::mentions($text, $asset->getWkn())) {
+                return $asset;
             }
         }
 
@@ -178,18 +178,18 @@ final class BookingMatcher
         return 1 === preg_match('/(?<![A-Z0-9])'.preg_quote($term, '/').'(?![A-Z0-9])/i', $text);
     }
 
-    private static function type(Transaction $booking, string $text): ?SecurityTransactionType
+    private static function type(Transaction $booking, string $text): ?AssetTransactionType
     {
         if (preg_match(self::SKIP_WORDS, $text)) {
             return null;
         }
         if ('credit' !== $booking->getCreditDebit()) {
-            return preg_match(self::BUY_WORDS, $text) ? SecurityTransactionType::BUY : null;
+            return preg_match(self::BUY_WORDS, $text) ? AssetTransactionType::BUY : null;
         }
 
         return match (true) {
-            1 === preg_match(self::DIVIDEND_WORDS, $text) => SecurityTransactionType::DIVIDEND,
-            1 === preg_match(self::SELL_WORDS, $text) => SecurityTransactionType::SELL,
+            1 === preg_match(self::DIVIDEND_WORDS, $text) => AssetTransactionType::DIVIDEND,
+            1 === preg_match(self::SELL_WORDS, $text) => AssetTransactionType::SELL,
             default => null,
         };
     }
@@ -220,7 +220,7 @@ final class BookingMatcher
     }
 
     /**
-     * The security name around its ISIN in the booking text: the words before it
+     * The asset name around its ISIN in the booking text: the words before it
      * ("WERTPAPIERKAUF MICROSOFT CORP. US5949181045 STK 9" → "MICROSOFT CORP."), or after it when
      * nothing usable is in front ("WP.ABRECHNUNG 0430698640001Kauf ISINIE00BYZK4552ISHS IV.AUTO.+ROBOTIC.ETF"
      * → "ISHS IV.AUTO.+ROBOTIC.ETF"). Null when neither side has a name.

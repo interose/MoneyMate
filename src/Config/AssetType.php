@@ -3,9 +3,9 @@
 namespace App\Config;
 
 /**
- * Asset class of a security. The bank does not deliver it, so it is guessed from the name on import.
+ * Kind of an asset. The bank does not deliver it, so it is guessed from the name on import.
  */
-enum SecurityType: string
+enum AssetType: string
 {
     case STOCK = 'stock';
     case ETF = 'etf';
@@ -19,7 +19,7 @@ enum SecurityType: string
     ];
 
     /**
-     * Whole-word match on the bank's name of the security; everything else counts as a stock.
+     * Whole-word match on the bank's name of the asset; everything else counts as a stock.
      */
     public static function guess(string $name): self
     {

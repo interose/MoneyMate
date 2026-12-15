@@ -2,8 +2,8 @@
 
 namespace App\Lib\Depot;
 
-use App\Config\SecurityTransactionType;
-use App\Entity\SecurityTransaction;
+use App\Config\AssetTransactionType;
+use App\Entity\AssetTransaction;
 
 /**
  * Money-weighted return (IRR, per year) of a position or a whole depot from its bookings and
@@ -18,7 +18,7 @@ final class ReturnCalculator
     private const COMPLETE_SHARE = 0.95;
 
     /**
-     * @param SecurityTransaction[] $bookings ignored ones are skipped
+     * @param AssetTransaction[] $bookings ignored ones are skipped
      *
      * @return array{0: \DateTimeImmutable, 1: int}[] cents: negative = paid in, positive = paid out
      */
@@ -29,7 +29,7 @@ final class ReturnCalculator
             if ($booking->isIgnored()) {
                 continue;
             }
-            $sign = SecurityTransactionType::BUY === $booking->getType() ? -1 : 1;
+            $sign = AssetTransactionType::BUY === $booking->getType() ? -1 : 1;
             $flows[] = [$booking->getDate(), $sign * $booking->getAmount()];
         }
         if ($valueToday > 0) {
@@ -44,13 +44,13 @@ final class ReturnCalculator
      * Do the recorded buys explain the position? Either they cover the bank's cost basis, or
      * (no cost basis, or nothing held any more) there is at least one buy.
      *
-     * @param SecurityTransaction[] $bookings
+     * @param AssetTransaction[] $bookings
      */
     public static function isComplete(array $bookings, ?int $costBasis): bool
     {
         $bought = 0;
         foreach ($bookings as $booking) {
-            if (!$booking->isIgnored() && SecurityTransactionType::BUY === $booking->getType()) {
+            if (!$booking->isIgnored() && AssetTransactionType::BUY === $booking->getType()) {
                 $bought += $booking->getAmount();
             }
         }

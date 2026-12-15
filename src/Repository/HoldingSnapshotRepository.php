@@ -2,8 +2,8 @@
 
 namespace App\Repository;
 
+use App\Entity\Asset;
 use App\Entity\HoldingSnapshot;
-use App\Entity\Security;
 use App\Entity\SubAccount;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -25,7 +25,7 @@ class HoldingSnapshotRepository extends ServiceEntityRepository
     {
         return $this->createQueryBuilder('h')
             ->addSelect('s')
-            ->join('h.security', 's')
+            ->join('h.asset', 's')
             ->andWhere('h.subAccount = :subAccount')
             ->andWhere('h.date = :date')
             ->setParameter('subAccount', $subAccount)
@@ -70,9 +70,9 @@ class HoldingSnapshotRepository extends ServiceEntityRepository
         return $values;
     }
 
-    public function findLatestForSecurity(SubAccount $subAccount, Security $security): ?HoldingSnapshot
+    public function findLatestForAsset(SubAccount $subAccount, Asset $asset): ?HoldingSnapshot
     {
-        return $this->findOneBy(['subAccount' => $subAccount, 'security' => $security], ['date' => 'DESC']);
+        return $this->findOneBy(['subAccount' => $subAccount, 'asset' => $asset], ['date' => 'DESC']);
     }
 
     /**
@@ -80,22 +80,22 @@ class HoldingSnapshotRepository extends ServiceEntityRepository
      *
      * @return array<string, int> cents, keyed by Y-m-d, oldest first
      */
-    public function getValueByDayForSecurity(SubAccount $subAccount, Security $security): array
+    public function getValueByDayForAsset(SubAccount $subAccount, Asset $asset): array
     {
         $values = [];
-        foreach ($this->findBy(['subAccount' => $subAccount, 'security' => $security], ['date' => 'ASC']) as $snapshot) {
+        foreach ($this->findBy(['subAccount' => $subAccount, 'asset' => $asset], ['date' => 'ASC']) as $snapshot) {
             $values[$snapshot->getDate()->format('Y-m-d')] = $snapshot->getValue();
         }
 
         return $values;
     }
 
-    public function findFirstDate(Security $security): ?\DateTimeImmutable
+    public function findFirstDate(Asset $asset): ?\DateTimeImmutable
     {
         $date = $this->createQueryBuilder('h')
             ->select('MIN(h.date)')
-            ->andWhere('h.security = :security')
-            ->setParameter('security', $security)
+            ->andWhere('h.asset = :asset')
+            ->setParameter('asset', $asset)
             ->getQuery()
             ->getSingleScalarResult();
 

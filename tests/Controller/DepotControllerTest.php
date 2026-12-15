@@ -3,15 +3,15 @@
 namespace App\Tests\Controller;
 
 use App\Config\SubAccountUsage;
+use App\Entity\Asset;
+use App\Entity\AssetTransaction;
 use App\Entity\HoldingSnapshot;
-use App\Entity\Security;
-use App\Entity\SecurityTransaction;
 use App\Entity\StockChampion;
+use App\Lib\Depot\AssetResolver;
 use App\Lib\Depot\BookingMatcher;
 use App\Lib\Depot\HoldingImporter;
-use App\Lib\Depot\SecurityResolver;
 use App\Lib\Market\PriceUpdater;
-use App\Repository\SecurityPriceRepository;
+use App\Repository\AssetPriceRepository;
 use App\Tests\Support\AppWebTestCase;
 use App\Tests\Support\TestData;
 use Fhp\Model\StatementOfAccount\Transaction as FhpTransaction;
@@ -138,7 +138,7 @@ class DepotControllerTest extends AppWebTestCase
         $this->client->request('GET', '/depot/'.$depot->getId().'/fetch', [], [], ['HTTP_TURBO_FRAME' => 'depot-content', 'HTTP_TURBO_FRAME_REDIRECT' => '1']);
 
         self::assertResponseStatusCodeSame(204);
-        $bookings = $this->em->getRepository(SecurityTransaction::class)->findBy(['depot' => $depot]);
+        $bookings = $this->em->getRepository(AssetTransaction::class)->findBy(['depot' => $depot]);
         self::assertCount(1, $bookings);
         self::assertSame(220500, $bookings[0]->getAmount());
         self::assertSame($clearing->getId(), $bookings[0]->getTransaction()->getSubAccount()->getId());
@@ -224,9 +224,9 @@ class DepotControllerTest extends AppWebTestCase
         static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 10, 450.00, 200.00)], $depot);
         $this->data->transaction($giro, 'Wertpapierkauf', 200000, date: new \DateTime('-200 days'), description: 'US5949181045 STK 10');
         static::getContainer()->get(BookingMatcher::class)->match($depot);
-        $prices = static::getContainer()->get(SecurityPriceRepository::class);
-        $msft = $this->em->getRepository(Security::class)->findOneBy(['isin' => 'US5949181045'])->setTicker('MSF.DE')->setPriceCurrency('EUR');
-        $world = static::getContainer()->get(SecurityResolver::class)->resolve(PriceUpdater::BENCHMARK_ISIN, PriceUpdater::BENCHMARK_NAME);
+        $prices = static::getContainer()->get(AssetPriceRepository::class);
+        $msft = $this->em->getRepository(Asset::class)->findOneBy(['isin' => 'US5949181045'])->setTicker('MSF.DE')->setPriceCurrency('EUR');
+        $world = static::getContainer()->get(AssetResolver::class)->resolve(PriceUpdater::BENCHMARK_ISIN, PriceUpdater::BENCHMARK_NAME);
         $this->em->flush();
         $prices->store($msft, [(new \DateTimeImmutable('-201 days'))->format('Y-m-d') => 199.0, (new \DateTimeImmutable('-1 day'))->format('Y-m-d') => 450.0]);
         $prices->store($world, [(new \DateTimeImmutable('-202 days'))->format('Y-m-d') => 100.0, (new \DateTimeImmutable('-1 day'))->format('Y-m-d') => 110.0]);
@@ -258,18 +258,18 @@ class DepotControllerTest extends AppWebTestCase
     {
         $depot = $this->depot();
         static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US02079K3059', 'A14Y6F', 'ALPHABET INC.CL.A DL-,001', 5, 160.00, 120.00)], $depot);
-        $alphabet = $this->em->getRepository(Security::class)->findOneBy(['isin' => 'US02079K3059'])->setTicker('WRONG.F')->setTickerCheckedAt(new \DateTimeImmutable());
+        $alphabet = $this->em->getRepository(Asset::class)->findOneBy(['isin' => 'US02079K3059'])->setTicker('WRONG.F')->setTickerCheckedAt(new \DateTimeImmutable());
         $this->em->flush();
-        static::getContainer()->get(SecurityPriceRepository::class)->store($alphabet, ['2026-01-02' => 140.0]);
+        static::getContainer()->get(AssetPriceRepository::class)->store($alphabet, ['2026-01-02' => 140.0]);
 
         $crawler = $this->client->request('GET', '/depot/'.$depot->getId().'/position/US02079K3059/edit');
-        $this->client->submit($crawler->selectButton('Save')->form(['security[name]' => 'Alphabet A', 'security[ticker]' => 'abea.de']));
+        $this->client->submit($crawler->selectButton('Save')->form(['asset[name]' => 'Alphabet A', 'asset[ticker]' => 'abea.de']));
 
         self::assertResponseRedirects('/depot/'.$depot->getId().'/position/US02079K3059');
         $alphabet = $this->reload($alphabet);
         self::assertSame('ABEA.DE', $alphabet->getTicker());
         self::assertSame('Alphabet A', $alphabet->getName());
-        self::assertSame([], static::getContainer()->get(SecurityPriceRepository::class)->getSeries($alphabet));
+        self::assertSame([], static::getContainer()->get(AssetPriceRepository::class)->getSeries($alphabet));
     }
 
     public function testUnknownPositionIsNotFound(): void

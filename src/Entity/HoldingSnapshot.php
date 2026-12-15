@@ -14,7 +14,7 @@ use Doctrine\ORM\Mapping as ORM;
  * four digits are common. The position value is integer cents like every amount.
  */
 #[ORM\Entity(repositoryClass: HoldingSnapshotRepository::class)]
-#[ORM\UniqueConstraint(name: 'uniq_holding_day', columns: ['sub_account_id', 'security_id', 'snapshot_date'])]
+#[ORM\UniqueConstraint(name: 'uniq_holding_day', columns: ['sub_account_id', 'asset_id', 'snapshot_date'])]
 #[ORM\Index(name: 'idx_holding_date', columns: ['snapshot_date'])]
 class HoldingSnapshot
 {
@@ -29,7 +29,7 @@ class HoldingSnapshot
 
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false)]
-    private ?Security $security = null;
+    private ?Asset $asset = null;
 
     #[ORM\Column(name: 'snapshot_date', type: Types::DATE_IMMUTABLE)]
     private ?\DateTimeImmutable $date = null;
@@ -69,14 +69,14 @@ class HoldingSnapshot
         return $this;
     }
 
-    public function getSecurity(): ?Security
+    public function getAsset(): ?Asset
     {
-        return $this->security;
+        return $this->asset;
     }
 
-    public function setSecurity(Security $security): static
+    public function setAsset(Asset $asset): static
     {
-        $this->security = $security;
+        $this->asset = $asset;
 
         return $this;
     }

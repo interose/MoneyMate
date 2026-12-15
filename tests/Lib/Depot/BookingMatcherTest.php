@@ -2,10 +2,10 @@
 
 namespace App\Tests\Lib\Depot;
 
-use App\Config\SecurityTransactionType;
+use App\Config\AssetTransactionType;
 use App\Config\SubAccountUsage;
-use App\Entity\Security;
-use App\Entity\SecurityTransaction;
+use App\Entity\Asset;
+use App\Entity\AssetTransaction;
 use App\Entity\SubAccount;
 use App\Lib\Depot\BookingMatcher;
 use App\Lib\Depot\HoldingImporter;
@@ -30,16 +30,16 @@ class BookingMatcherTest extends AppWebTestCase
 
         self::assertSame(3, $found);
         $byType = [];
-        foreach ($this->em->getRepository(SecurityTransaction::class)->findBy(['depot' => $depot]) as $st) {
+        foreach ($this->em->getRepository(AssetTransaction::class)->findBy(['depot' => $depot]) as $st) {
             $byType[$st->getType()->value] = $st;
         }
         self::assertSame('9.000000', $byType['buy']->getQuantity());
         self::assertSame(220500, $byType['buy']->getAmount());
         self::assertSame('2023-03-14', $byType['buy']->getDate()->format('Y-m-d'));
-        self::assertSame('Allianz', $byType['dividend']->getSecurity()->getName());
+        self::assertSame('Allianz', $byType['dividend']->getAsset()->getName());
         self::assertNull($byType['dividend']->getQuantity());
         self::assertSame('2.500000', $byType['sell']->getQuantity());
-        self::assertSame(SecurityTransactionType::SELL, $byType['sell']->getType());
+        self::assertSame(AssetTransactionType::SELL, $byType['sell']->getType());
 
         self::assertSame(0, $this->matcher()->match($depot), 'a booking is linked only once');
     }
@@ -56,7 +56,7 @@ class BookingMatcherTest extends AppWebTestCase
         $this->data->transaction($other, 'Kauf', 70000, description: 'US5949181045');
 
         self::assertSame(1, $this->matcher()->match($depot), 'the main account is not searched any more');
-        self::assertSame(50000, $this->em->getRepository(SecurityTransaction::class)->findOneBy(['depot' => $depot])->getAmount());
+        self::assertSame(50000, $this->em->getRepository(AssetTransaction::class)->findOneBy(['depot' => $depot])->getAmount());
     }
 
     public function testWithoutClearingAccountOnlyTheMainAccountIsSearched(): void
@@ -69,10 +69,10 @@ class BookingMatcherTest extends AppWebTestCase
         $this->data->transaction($other, 'Kauf', 70000, description: 'US5949181045');
 
         self::assertSame(1, $this->matcher()->match($depot));
-        self::assertSame(50000, $this->em->getRepository(SecurityTransaction::class)->findOneBy(['depot' => $depot])->getAmount());
+        self::assertSame(50000, $this->em->getRepository(AssetTransaction::class)->findOneBy(['depot' => $depot])->getAmount());
     }
 
-    public function testUnknownIsinInASecuritiesBookingCreatesTheSecurity(): void
+    public function testUnknownIsinInADepotBookingCreatesTheAsset(): void
     {
         $depot = $this->depotHolding();
         $giro = $this->data->subAccount($this->data->account('Giro bank'), 'DE11120300000000000077');
@@ -83,12 +83,12 @@ class BookingMatcherTest extends AppWebTestCase
 
         self::assertSame(1, $this->matcher()->match($depot));
 
-        $sell = $this->em->getRepository(SecurityTransaction::class)->findOneBy(['depot' => $depot]);
-        self::assertSame(SecurityTransactionType::SELL, $sell->getType());
-        self::assertSame('US7427181091', $sell->getSecurity()->getIsin());
-        self::assertSame('PROCTER GAMBLE', $sell->getSecurity()->getName());
+        $sell = $this->em->getRepository(AssetTransaction::class)->findOneBy(['depot' => $depot]);
+        self::assertSame(AssetTransactionType::SELL, $sell->getType());
+        self::assertSame('US7427181091', $sell->getAsset()->getIsin());
+        self::assertSame('PROCTER GAMBLE', $sell->getAsset()->getName());
         self::assertSame('10.000000', $sell->getQuantity());
-        self::assertNull($this->em->getRepository(Security::class)->findOneBy(['isin' => 'IE00B4L5Y983']), 'tax bookings create nothing');
+        self::assertNull($this->em->getRepository(Asset::class)->findOneBy(['isin' => 'IE00B4L5Y983']), 'tax bookings create nothing');
     }
 
     /**
@@ -104,18 +104,18 @@ class BookingMatcherTest extends AppWebTestCase
         $this->data->transaction($giro, '', 380, creditDebit: 'credit', description: 'SVWZ+Zins/DividendeISIN US0378331005 APPLE INC');
         $this->data->transaction($giro, 'Marcus', 2500, creditDebit: 'credit', description: 'MREF+8018660390.KGSSPLSP.01CRED+DE65ING00000011894SVWZ+Sparplan ISIN IE00BYZK4552ISHS IV.AUTO');
 
-        self::assertSame(3, $this->matcher()->match($depot), 'the direct debit for the savings plan is not a security booking');
+        self::assertSame(3, $this->matcher()->match($depot), 'the direct debit for the savings plan is not an asset booking');
 
         $byIsin = [];
-        foreach ($this->em->getRepository(SecurityTransaction::class)->findBy(['depot' => $depot]) as $st) {
-            $byIsin[$st->getSecurity()->getIsin()] = $st;
+        foreach ($this->em->getRepository(AssetTransaction::class)->findBy(['depot' => $depot]) as $st) {
+            $byIsin[$st->getAsset()->getIsin()] = $st;
         }
-        self::assertSame(SecurityTransactionType::BUY, $byIsin['IE00BYZK4552']->getType());
-        self::assertSame('ISHS IV.AUTO.+ROBOTIC.ETF', $byIsin['IE00BYZK4552']->getSecurity()->getName());
-        self::assertSame(SecurityTransactionType::SELL, $byIsin['US26740W1099']->getType());
-        self::assertSame('D.WAVE QUANTUM', $byIsin['US26740W1099']->getSecurity()->getName());
-        self::assertSame(SecurityTransactionType::DIVIDEND, $byIsin['US0378331005']->getType());
-        self::assertSame('APPLE INC', $byIsin['US0378331005']->getSecurity()->getName());
+        self::assertSame(AssetTransactionType::BUY, $byIsin['IE00BYZK4552']->getType());
+        self::assertSame('ISHS IV.AUTO.+ROBOTIC.ETF', $byIsin['IE00BYZK4552']->getAsset()->getName());
+        self::assertSame(AssetTransactionType::SELL, $byIsin['US26740W1099']->getType());
+        self::assertSame('D.WAVE QUANTUM', $byIsin['US26740W1099']->getAsset()->getName());
+        self::assertSame(AssetTransactionType::DIVIDEND, $byIsin['US0378331005']->getType());
+        self::assertSame('APPLE INC', $byIsin['US0378331005']->getAsset()->getName());
     }
 
     public function testBookingTextNamesAreRepaired(): void
@@ -124,15 +124,15 @@ class BookingMatcherTest extends AppWebTestCase
         $giro = $this->data->subAccount($this->data->account('Giro bank'), 'DE11120300000000000077');
         $this->data->setMain($giro);
         $booking = $this->data->transaction($giro, '', 380, creditDebit: 'credit', description: 'SVWZ+Zins/DividendeISIN US0378331005 APPLE INC');
-        $apple = (new Security())->setIsin('US0378331005')->setName('SVWZ+Zins');
+        $apple = (new Asset())->setIsin('US0378331005')->setName('SVWZ+Zins');
         $this->em->persist($apple);
-        $this->em->persist((new SecurityTransaction())->setDepot($depot)->setSecurity($apple)->setTransaction($booking)
-            ->setType(SecurityTransactionType::DIVIDEND)->setDate(new \DateTimeImmutable())->setAmount(380));
+        $this->em->persist((new AssetTransaction())->setDepot($depot)->setAsset($apple)->setTransaction($booking)
+            ->setType(AssetTransactionType::DIVIDEND)->setDate(new \DateTimeImmutable())->setAmount(380));
         $this->em->flush();
 
         $this->matcher()->match($depot);
 
-        self::assertSame('APPLE INC', $this->em->getRepository(Security::class)->findOneBy(['isin' => 'US0378331005'])->getName());
+        self::assertSame('APPLE INC', $this->em->getRepository(Asset::class)->findOneBy(['isin' => 'US0378331005'])->getName());
     }
 
     public function testIgnoredBookingIsNotRecognizedAgain(): void
@@ -142,11 +142,11 @@ class BookingMatcherTest extends AppWebTestCase
         $this->data->setMain($giro);
         $this->data->transaction($giro, 'Kauf', 50000, description: 'US5949181045');
         $this->matcher()->match($depot);
-        $booking = $this->em->getRepository(SecurityTransaction::class)->findOneBy(['depot' => $depot]);
+        $booking = $this->em->getRepository(AssetTransaction::class)->findOneBy(['depot' => $depot]);
         static::getContainer()->get(DepotBookingManager::class)->remove($booking);
 
         self::assertSame(0, $this->matcher()->match($depot));
-        self::assertTrue($this->em->getRepository(SecurityTransaction::class)->findOneBy(['depot' => $depot])->isIgnored());
+        self::assertTrue($this->em->getRepository(AssetTransaction::class)->findOneBy(['depot' => $depot])->isIgnored());
     }
 
     /**

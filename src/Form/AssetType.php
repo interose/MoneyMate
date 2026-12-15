@@ -2,7 +2,7 @@
 
 namespace App\Form;
 
-use App\Entity\Security;
+use App\Entity\Asset;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -12,10 +12,10 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\Regex;
 
 /**
- * Name and price symbol of a security, for when the bank's name is cryptic or the price
+ * Name and price symbol of an asset, for when the bank's name is cryptic or the price
  * service finds no symbol by ISIN.
  */
-class SecurityType extends AbstractType
+class AssetType extends AbstractType
 {
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
@@ -36,7 +36,7 @@ class SecurityType extends AbstractType
     public function configureOptions(OptionsResolver $resolver): void
     {
         $resolver->setDefaults([
-            'data_class' => Security::class,
+            'data_class' => Asset::class,
             'attr' => ['novalidate' => true],
         ]);
     }

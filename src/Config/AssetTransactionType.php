@@ -5,7 +5,7 @@ namespace App\Config;
 /**
  * What a booking on the clearing account did for a depot position.
  */
-enum SecurityTransactionType: string
+enum AssetTransactionType: string
 {
     case BUY = 'buy';
     case SELL = 'sell';

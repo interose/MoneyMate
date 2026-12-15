@@ -2,8 +2,8 @@
 
 namespace App\Tests\Lib\Depot;
 
-use App\Config\SecurityTransactionType;
-use App\Entity\SecurityTransaction;
+use App\Config\AssetTransactionType;
+use App\Entity\AssetTransaction;
 use App\Lib\Depot\ReturnCalculator;
 use PHPUnit\Framework\TestCase;
 
@@ -19,10 +19,10 @@ class ReturnCalculatorTest extends TestCase
     public function testIrrWithASavingsPlanDividendsAndASale(): void
     {
         $flows = ReturnCalculator::cashFlows([
-            $this->booking(SecurityTransactionType::BUY, '2024-12-10', 100000),
-            $this->booking(SecurityTransactionType::BUY, '2025-12-10', 100000),
-            $this->booking(SecurityTransactionType::DIVIDEND, '2026-12-10', 1000),
-            $this->booking(SecurityTransactionType::BUY, '2025-06-01', 99999)->setIgnored(true),
+            $this->booking(AssetTransactionType::BUY, '2024-12-10', 100000),
+            $this->booking(AssetTransactionType::BUY, '2025-12-10', 100000),
+            $this->booking(AssetTransactionType::DIVIDEND, '2026-12-10', 1000),
+            $this->booking(AssetTransactionType::BUY, '2025-06-01', 99999)->setIgnored(true),
         ], 230000, $this->day('2026-12-10'));
 
         self::assertCount(4, $flows, 'ignored bookings are left out');
@@ -39,17 +39,17 @@ class ReturnCalculatorTest extends TestCase
 
     public function testCompleteWhenTheBuysCoverTheCostBasis(): void
     {
-        $buys = [$this->booking(SecurityTransactionType::BUY, '2024-01-01', 96000)];
+        $buys = [$this->booking(AssetTransactionType::BUY, '2024-01-01', 96000)];
 
         self::assertTrue(ReturnCalculator::isComplete($buys, 100000), '95 % are enough (fees, rounding)');
         self::assertFalse(ReturnCalculator::isComplete($buys, 120000));
         self::assertTrue(ReturnCalculator::isComplete($buys, null), 'no cost basis: any buy');
-        self::assertFalse(ReturnCalculator::isComplete([$this->booking(SecurityTransactionType::DIVIDEND, '2024-01-01', 500)], null));
+        self::assertFalse(ReturnCalculator::isComplete([$this->booking(AssetTransactionType::DIVIDEND, '2024-01-01', 500)], null));
     }
 
-    private function booking(SecurityTransactionType $type, string $date, int $amount): SecurityTransaction
+    private function booking(AssetTransactionType $type, string $date, int $amount): AssetTransaction
     {
-        return (new SecurityTransaction())->setType($type)->setDate($this->day($date))->setAmount($amount);
+        return (new AssetTransaction())->setType($type)->setDate($this->day($date))->setAmount($amount);
     }
 
     private function day(string $date): \DateTimeImmutable

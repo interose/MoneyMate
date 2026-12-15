@@ -29,7 +29,7 @@ Tests: `make test` (creates/migrates the `_test` database, loads `AppFixtures`, 
 - Tests never contact a bank or the internet: in `test` the HttpClient answers every request with 503 (`NoNetworkResponseFactory`), and FinTS routes are only tested via results prepared in the session. Don't add tests that run `FinTsSymfonyAdapter` against a bank.
 - Unit tests live next to the code they cover (`tests/Lib/...`, `tests/Service/...`).
 
-Other commands: `bin/console app:stock-import` (stock champion import, `src/Command/StockImportCommand.php`), `bin/console app:prices:update` (daily closes of all depot securities and the benchmark; for cron add `--no-debug`).
+Other commands: `bin/console app:stock-import` (stock champion import, `src/Command/StockImportCommand.php`), `bin/console app:prices:update` (daily closes of all depot assets and the benchmark; for cron add `--no-debug`).
 
 Linting: **no PHP-CS-Fixer config, PHPStan or Rector is set up**, and the Makefile has no `cs-check`/`cs-fix`/`stan` target. Don't invent one. Write code in Symfony coding style (`@Symfony`). If you want to add tooling, ask first and wire it into the Makefile.
 
@@ -79,21 +79,21 @@ All bank communication goes through `FinTsSymfonyAdapter`. Callers never touch `
 
 Tables (diagram: artboard "Depot — Datenmodell" in the MoneyMate Redesign canvas):
 
-- `security`: one row per ISIN (WKN, name, `SecurityType` guessed from the name, Yahoo `ticker`, `price_currency`, `ticker_checked_at`). Everything else points here.
+- `asset`: one row per ISIN (WKN, name, `AssetType` guessed from the name, Yahoo `ticker`, `price_currency`, `ticker_checked_at`). Everything else points here.
 - `holding_snapshot`: the bank's depot listing (FinTS `getStatementsOfHolding`) per position and **day**; a second fetch on the same day replaces that day (`HoldingImporter`). Quantity/prices are `decimal` strings, `value` is cents.
-- `security_transaction`: buy/sell/dividend (`SecurityTransactionType`) of a depot; `amount` cents, always positive; `transaction_id` links the bank booking it was recognized in (null = entered by hand); `ignored` keeps a wrong recognition linked so it is not picked up again.
-- `security_price`: daily closes (also of the benchmark), stored in chunks by `SecurityPriceRepository::store()`.
+- `asset_transaction`: buy/sell/dividend (`AssetTransactionType`) of a depot; `amount` cents, always positive; `transaction_id` links the bank booking it was recognized in (null = entered by hand); `ignored` keeps a wrong recognition linked so it is not picked up again.
+- `asset_price`: daily closes (also of the benchmark), stored in chunks by `AssetPriceRepository::store()`.
 - `SubAccount::$clearingAccount`: the depot's Verrechnungskonto; null = main account.
 
 Flow:
 
 - "Fetch holdings" (`DepotController::fetch`): step 1 holdings, step 2 (`fetchBookings`) statements of a separate clearing account (`CLEARING_DAYS`), each with its own TAN step; then `BookingMatcher::match()`.
-- `BookingMatcher` links unlinked bookings of the clearing account that name a held security's ISIN (also glued, e.g. `ISINIE00BYZK4552ISHS`) or WKN (whole word); unknown ISINs in securities bookings create the security (`SecurityResolver`, check digit validated). Type from direction + wording (`BUY_WORDS`, `SELL_WORDS`, `DIVIDEND_WORDS`, `SKIP_WORDS`); tuned to ING texts. Also runs after statement import and after saving depot settings.
+- `BookingMatcher` links unlinked bookings of the clearing account that name a held asset's ISIN (also glued, e.g. `ISINIE00BYZK4552ISHS`) or WKN (whole word); unknown ISINs in depot bookings create the asset (`AssetResolver`, check digit validated). Type from direction + wording (`BUY_WORDS`, `SELL_WORDS`, `DIVIDEND_WORDS`, `SKIP_WORDS`); tuned to ING texts. Also runs after statement import and after saving depot settings.
 - `DepotManager` builds the Depot page, the position page (`/depot/{id}/position/{isin}`), the Overview tile and the dividend forecast (last 12 months of held positions, +1 year). `ReturnCalculator`: XIRR from the bookings + today's value, shown only when the recorded buys cover 95 % of the bank's cost basis and span 90 days.
 - Prices: `PriceProvider` interface, `YahooPriceProvider` (unofficial API: plain requests, 0.4 s apart, one retry, cookie+crumb only as last resort, 429 → `PriceProviderException` code 429 and the run stops), `PriceUpdater` (ticker lookup once by ISIN, history from a week before the first activity, then only missing days; benchmark `IE00B4L5Y983` from the oldest booking). Tickers can be set by hand on the position page (Edit). Benchmark comparison = the same bookings bought/sold in the benchmark.
 - Bookings page `/depot/{id}/bookings` (`DepotBookingController`, `DepotBookingManager`): add, edit, ignore/restore.
 
-Open points: PDF import of the ING Abrechnungen (command exists on Marcus' home MacBook, not yet in the repo) to fill history and quantities; TTWROR needs quantities per day (after the PDF import); planned rename of `security*` to `asset*` (entities, tables, routes: generate the migration).
+Open points: PDF import of the ING Abrechnungen (command exists on Marcus' home MacBook, not yet in the repo) to fill history and quantities; TTWROR needs quantities per day (after the PDF import).
 
 ### Settings and other features
 

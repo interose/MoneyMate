@@ -1,12 +1,12 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}{{ p.security.name }} · Depot{% endblock %}
+{% block title %}{{ p.asset.name }} · Depot{% endblock %}
 
 {% macro pct(value, sign = false) %}{% if value is null %}—{% else %}{{ sign ? (value < 0 ? '−' : '+') : (value < 0 ? '−' : '') }}{{ value|abs|number_format(1, ',', '.') }} %{% endif %}{% endmacro %}
 
 {% block body %}
 {% import _self as f %}
-{% set s = p.security %}
+{% set s = p.asset %}
 {% set snap = p.snapshot %}
 {% set here = path('app_depot_position', {id: depot.id, isin: s.isin}) %}
 {% set type_tones = {buy: 'info', sell: 'warning', dividend: 'success'} %}
@@ -30,7 +30,7 @@
     <span class="font-num text-[11.5px] text-mm-muted whitespace-nowrap">{{ s.wkn ? 'WKN ' ~ s.wkn ~ ' · ' }}{{ s.isin }} · {{ s.type.label }}</span>
     {% if not p.held %}<twig:Ui:Badge>sold</twig:Ui:Badge>{% endif %}
     <div class="ml-auto flex items-center gap-2.5">
-        <twig:Ui:Button variant="secondary" href="{{ path('app_depot_security_edit', {id: depot.id, isin: s.isin}) }}" data-turbo-frame="mdl">Edit</twig:Ui:Button>
+        <twig:Ui:Button variant="secondary" href="{{ path('app_depot_asset_edit', {id: depot.id, isin: s.isin}) }}" data-turbo-frame="mdl">Edit</twig:Ui:Button>
         <twig:Ui:Button href="{{ path('app_depot_booking_new', {id: depot.id, isin: s.isin, back: here}) }}" data-turbo-frame="mdl">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             Add booking

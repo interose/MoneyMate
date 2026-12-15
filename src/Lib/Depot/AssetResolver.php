@@ -2,46 +2,46 @@
 
 namespace App\Lib\Depot;
 
-use App\Config\SecurityType;
-use App\Entity\Security;
-use App\Repository\SecurityRepository;
+use App\Config\AssetType;
+use App\Entity\Asset;
+use App\Repository\AssetRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Finds a security by ISIN or creates it (persisted, not flushed). Also knows what an ISIN
+ * Finds an asset by ISIN or creates it (persisted, not flushed). Also knows what an ISIN
  * looks like, so booking texts can be searched for ones the depot listing never showed.
  */
-final class SecurityResolver
+final class AssetResolver
 {
     /** After the word ISIN it may be glued to the next word ("ISINIE00BYZK4552ISHS"), elsewhere it must stand alone */
     private const ISIN_AFTER_LABEL = '/ISIN[:\s]*([A-Z]{2}[A-Z0-9]{9}[0-9])/';
     private const ISIN = '/(?<![A-Z0-9])([A-Z]{2}[A-Z0-9]{9}[0-9])(?![A-Z0-9])/';
 
-    /** @var array<string, Security> created in this request, not yet flushed */
+    /** @var array<string, Asset> created in this request, not yet flushed */
     private array $created = [];
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
-        private readonly SecurityRepository $securityRepository,
+        private readonly AssetRepository $assetRepository,
     ) {
     }
 
     /**
      * @param string|null $name the bank's name; the ISIN stands in until a depot listing names it
      */
-    public function resolve(string $isin, ?string $name = null): Security
+    public function resolve(string $isin, ?string $name = null): Asset
     {
         $isin = strtoupper(trim($isin));
-        $security = $this->created[$isin] ?? $this->securityRepository->findOneBy(['isin' => $isin]);
-        if ($security) {
-            return $security;
+        $asset = $this->created[$isin] ?? $this->assetRepository->findOneBy(['isin' => $isin]);
+        if ($asset) {
+            return $asset;
         }
 
         $name = trim((string) $name) ?: $isin;
-        $security = (new Security())->setIsin($isin)->setName($name)->setType(SecurityType::guess($name));
-        $this->entityManager->persist($security);
+        $asset = (new Asset())->setIsin($isin)->setName($name)->setType(AssetType::guess($name));
+        $this->entityManager->persist($asset);
 
-        return $this->created[$isin] = $security;
+        return $this->created[$isin] = $asset;
     }
 
     /**
