@@ -185,67 +185,69 @@
         </div>
 
         <div class="grid min-[1360px]:grid-cols-[minmax(0,2.25fr)_minmax(0,1fr)] gap-3 items-start">
-            <section aria-labelledby="pos-h" class="mm-table-wrap min-w-0">
-                <div class="flex items-center gap-3 h-10 px-3.5 border-b border-mm-border">
+            <section aria-labelledby="pos-h" class="flex flex-col max-h-[520px] overflow-hidden rounded-lg border border-mm-border bg-mm-surface min-w-0">
+                <div class="flex items-center gap-3 h-10 shrink-0 px-3.5 border-b border-mm-border">
                     <h2 id="pos-h" class="text-[13.5px] font-semibold">Positions</h2>
                     <span class="ml-auto truncate text-xs text-mm-muted">sorted by value · Champion = Börsenverlag recommendation</span>
                 </div>
-                <table class="mm-table table-fixed">
-                    <colgroup>
-                        <col><col class="w-[124px]"><col class="w-[116px]"><col class="w-[126px]"><col class="w-[84px]"><col class="w-[112px]">
-                    </colgroup>
-                    <thead>
-                        <tr>
-                            <th>Position</th>
-                            <th class="num" title="Per piece: the bank's price at the last fetch, below your average purchase price">Price / Ø cost</th>
-                            <th class="num">Value</th>
-                            <th class="num">Gain</th>
-                            <th class="num" title="Return per year (IRR) from the bookings">p.a.</th>
-                            <th>Champion</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for p in data.positions %}
-                            {% set s = p.asset %}
+                <div class="min-h-0 overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgb(var(--mm-border-strong))_transparent]" tabindex="0" role="region" aria-labelledby="pos-h">
+                    <table class="mm-table table-fixed">
+                        <colgroup>
+                            <col><col class="w-[124px]"><col class="w-[116px]"><col class="w-[126px]"><col class="w-[84px]"><col class="w-[112px]">
+                        </colgroup>
+                        <thead>
                             <tr>
-                                <td class="h-12">
-                                    <div class="flex flex-col gap-0.5 min-w-0">
-                                        <a href="{{ path('app_depot_position', {id: depot.id, isin: s.isin}) }}" data-turbo-frame="_top" class="font-medium truncate hover:underline" title="{{ s.name }} · {{ s.isin }}">{{ s.name }}</a>
-                                        <span class="font-num text-[11px] text-mm-muted truncate">{{ s.wkn ?: s.isin }} · {{ p.quantity|decimal }} pcs · {{ s.type.label }}</span>
-                                    </div>
-                                </td>
-                                <td class="num">
-                                    <span class="flex flex-col gap-0.5">
-                                        <span>{{ p.price|decimal(2) }}{% if p.currency and p.currency != 'EUR' %} {{ p.currency }}{% endif %}</span>
-                                        <span class="text-[11px] text-mm-muted">Ø {{ p.acquisitionPrice|decimal(2) }}</span>
-                                    </span>
-                                </td>
-                                <td class="num">{{ p.value|money }}</td>
-                                <td class="num">
-                                    {% if p.gain is null %}
-                                        <span class="text-mm-muted">—</span>
-                                    {% else %}
-                                        <span class="flex flex-col gap-0.5 {{ p.gain >= 0 ? 'text-mm-income' : 'text-mm-danger' }}">
-                                            <span>{{ p.gain|money(true) }}</span>
-                                            <span class="text-[11px]">{{ f.pct(p.gainPercent, true) }}</span>
-                                        </span>
-                                    {% endif %}
-                                </td>
-                                <td class="num" title="{{ p.irr is null ? f.irrReason(p.irrReason) }}">
-                                    {% if p.irr is null %}<span class="text-mm-muted">—</span>{% else %}<span class="{{ p.irr >= 0 ? 'text-mm-income' : 'text-mm-danger' }}">{{ f.pct(p.irr, true) }}</span>{% endif %}
-                                </td>
-                                <td>
-                                    {% if p.champion and p.champion.comment %}
-                                        <a href="{{ path('app_stock_index', {query: s.wkn}) }}" data-turbo-frame="_top"
-                                           class="inline-flex items-center h-5 px-1.5 rounded text-[11.5px] font-medium whitespace-nowrap {{ rec_styles[p.champion.comment] ?? 'bg-mm-surface-2 text-mm-text' }}">{{ p.champion.comment }}</a>
-                                    {% else %}
-                                        <span class="text-mm-muted">—</span>
-                                    {% endif %}
-                                </td>
+                                <th>Position</th>
+                                <th class="num" title="Per piece: the bank's price at the last fetch, below your average purchase price">Price / Ø cost</th>
+                                <th class="num">Value</th>
+                                <th class="num">Gain</th>
+                                <th class="num" title="Return per year (IRR) from the bookings">p.a.</th>
+                                <th>Champion</th>
                             </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            {% for p in data.positions %}
+                                {% set s = p.asset %}
+                                <tr>
+                                    <td class="h-12">
+                                        <div class="flex flex-col gap-0.5 min-w-0">
+                                            <a href="{{ path('app_depot_position', {id: depot.id, isin: s.isin}) }}" data-turbo-frame="_top" class="font-medium truncate hover:underline" title="{{ s.name }} · {{ s.isin }}">{{ s.name }}</a>
+                                            <span class="font-num text-[11px] text-mm-muted truncate">{{ s.wkn ?: s.isin }} · {{ p.quantity|decimal }} pcs · {{ s.type.label }}</span>
+                                        </div>
+                                    </td>
+                                    <td class="num">
+                                        <span class="flex flex-col gap-0.5">
+                                            <span>{{ p.price|decimal(2) }}{% if p.currency and p.currency != 'EUR' %} {{ p.currency }}{% endif %}</span>
+                                            <span class="text-[11px] text-mm-muted">Ø {{ p.acquisitionPrice|decimal(2) }}</span>
+                                        </span>
+                                    </td>
+                                    <td class="num">{{ p.value|money }}</td>
+                                    <td class="num">
+                                        {% if p.gain is null %}
+                                            <span class="text-mm-muted">—</span>
+                                        {% else %}
+                                            <span class="flex flex-col gap-0.5 {{ p.gain >= 0 ? 'text-mm-income' : 'text-mm-danger' }}">
+                                                <span>{{ p.gain|money(true) }}</span>
+                                                <span class="text-[11px]">{{ f.pct(p.gainPercent, true) }}</span>
+                                            </span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="num" title="{{ p.irr is null ? f.irrReason(p.irrReason) }}">
+                                        {% if p.irr is null %}<span class="text-mm-muted">—</span>{% else %}<span class="{{ p.irr >= 0 ? 'text-mm-income' : 'text-mm-danger' }}">{{ f.pct(p.irr, true) }}</span>{% endif %}
+                                    </td>
+                                    <td>
+                                        {% if p.champion and p.champion.comment %}
+                                            <a href="{{ path('app_stock_index', {query: s.wkn}) }}" data-turbo-frame="_top"
+                                               class="inline-flex items-center h-5 px-1.5 rounded text-[11.5px] font-medium whitespace-nowrap {{ rec_styles[p.champion.comment] ?? 'bg-mm-surface-2 text-mm-text' }}">{{ p.champion.comment }}</a>
+                                        {% else %}
+                                            <span class="text-mm-muted">—</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
             </section>
 
             {% set fc = data.forecast %}
