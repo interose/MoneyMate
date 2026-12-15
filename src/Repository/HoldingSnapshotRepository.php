@@ -89,4 +89,16 @@ class HoldingSnapshotRepository extends ServiceEntityRepository
 
         return $values;
     }
+
+    public function findFirstDate(Security $security): ?\DateTimeImmutable
+    {
+        $date = $this->createQueryBuilder('h')
+            ->select('MIN(h.date)')
+            ->andWhere('h.security = :security')
+            ->setParameter('security', $security)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return $date ? new \DateTimeImmutable($date) : null;
+    }
 }

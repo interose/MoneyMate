@@ -20,6 +20,7 @@ final class OverviewManager
         private readonly CategoryRepository $categoryRepository,
         private readonly CategoryGroupRepository $groupRepository,
         private readonly SettingsManager $settingsManager,
+        private readonly DepotManager $depotManager,
     ) {
     }
 
@@ -45,6 +46,7 @@ final class OverviewManager
             'previousIncome' => $before['income'],
             'previousSpending' => $before['spending'],
             'balance' => $this->mainBalance(),
+            'depot' => $this->depotManager->summary(),
             'trend' => $this->trend($trendStart, $totals),
             'groups' => $this->groups($main, $month, $next),
             'uncategorized' => $main ? $this->transactionRepository->getUncategorized($main, $month, $next) : ['count' => 0, 'spent' => 0],

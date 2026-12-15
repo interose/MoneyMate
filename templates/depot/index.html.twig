@@ -28,6 +28,14 @@
             </nav>
         {% endif %}
         {% if depot %}
+            <form method="post" action="{{ path('app_depot_prices') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('depot-prices') }}">
+                <input type="hidden" name="account" value="{{ depot.id }}">
+                <twig:Ui:Button type="submit" variant="secondary" data-action="fetch-progress#start" data-fetch-progress-card-param="prices" title="Daily closes from Yahoo Finance for the positions and the MSCI World benchmark">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>
+                    Update prices
+                </twig:Ui:Button>
+            </form>
             <twig:Ui:Button href="{{ path('app_depot_fetch', {id: depot.id}) }}" data-turbo-frame="depot-content" data-action="fetch-progress#start">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
                 Fetch holdings
@@ -66,6 +74,21 @@
             </section>
         </div>
     </template>
+    <template data-fetch-progress-target="card" data-card="prices">
+        <div class="flex justify-center items-start pt-[72px] pb-10 px-5">
+            <section class="w-[600px] max-w-full bg-mm-bg border border-mm-border rounded-xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,.25)]" role="status" aria-live="polite">
+                <div class="flex gap-[18px] p-6">
+                    <div class="w-12 h-12 shrink-0 rounded-xl bg-mm-accent/15 text-mm-accent flex items-center justify-center">
+                        <svg class="w-6 h-6 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9"/></svg>
+                    </div>
+                    <div class="flex-1 min-w-0 flex flex-col gap-2">
+                        <h2 class="text-base font-semibold">Updating prices …</h2>
+                        <p class="text-[12.5px] text-mm-muted">Daily closes from Yahoo Finance for every position and the MSCI World benchmark. The first time loads the whole history and can take a minute.</p>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </template>
 {% endif %}
 
 <turbo-frame id="depot-content" class="flex-1 min-h-0 flex flex-col" data-turbo-form-redirect="true">
@@ -99,7 +122,7 @@
                 hint="{{ b.count ? (data.value > 0 ? f.pct(b.dividends12m / data.value * 100) ~ ' of depot value' : '') : 'from recognized bookings' }}" />
             {% set r = data.returns %}
             <twig:Ui:StatCard label="Return p.a." value="{{ r.irr is null ? '—' : f.pct(r.irr, true) }}" tone="{{ r.irr is null ? 'default' : (r.irr >= 0 ? 'income' : 'danger') }}"
-                hint="{{ r.irr is null ? f.irrReason(r.irrReason) : 'IRR since ' ~ r.firstBooking|date('m/Y') }}"
+                hint="{{ r.irr is null ? f.irrReason(r.irrReason) : 'IRR since ' ~ r.firstBooking|date('m/Y') ~ (data.benchmark and data.benchmark.irr is not null ? ' · MSCI World ' ~ f.pct(data.benchmark.irr, true)) }}"
                 title="Money-weighted return from the bookings and today's value" />
         </div>
 
@@ -204,8 +227,9 @@
                 </tbody>
             </table>
         </div>
+        <div class="grid grid-cols-[1.75fr_1fr] gap-3 items-start">
         {% set type_tones = {buy: 'info', sell: 'warning', dividend: 'success'} %}
-        <section aria-labelledby="bookings-h" class="rounded-lg border border-mm-border bg-mm-surface overflow-hidden">
+        <section aria-labelledby="bookings-h" class="rounded-lg border border-mm-border bg-mm-surface overflow-hidden min-w-0">
             <div class="flex items-center gap-3 pt-3 pb-2.5 px-4">
                 <h2 id="bookings-h" class="text-[13.5px] font-semibold">Bookings</h2>
                 <span class="text-xs text-mm-muted">
@@ -217,7 +241,7 @@
             </div>
             {% for st in b.latest %}
                 {% set incoming = st.type.value != 'buy' %}
-                <div class="grid grid-cols-[72px_88px_minmax(0,1.2fr)_80px_minmax(0,1fr)_110px] items-center gap-2 h-10 px-4 border-t border-mm-grid text-[12.5px]">
+                <div class="grid grid-cols-[84px_84px_minmax(0,1.4fr)_76px_minmax(0,1fr)_100px] items-center gap-2 h-10 px-4 border-t border-mm-grid text-[12.5px]">
                     <span class="font-num text-[11.5px] text-mm-muted">{{ st.date|date('d.m.Y') }}</span>
                     <span><twig:Ui:Badge tone="{{ type_tones[st.type.value] }}">{{ st.type.label }}</twig:Ui:Badge></span>
                     <span class="font-medium truncate">{{ st.security.name }}</span>
@@ -234,6 +258,38 @@
                 <p class="px-4 py-2.5 border-t border-mm-border text-xs text-mm-muted">{{ b.latest|length }} of {{ b.count }} bookings</p>
             {% endif %}
         </section>
+
+            {% set fc = data.forecast %}
+            <section aria-labelledby="fc-h" class="flex flex-col gap-3 p-4 rounded-lg border border-mm-border bg-mm-surface min-w-0">
+                <div class="flex items-center">
+                    <h2 id="fc-h" class="text-[13.5px] font-semibold">Dividends · next 12 months</h2>
+                    <span class="ml-auto text-xs text-mm-muted">≈ <span class="font-num text-mm-text">{{ fc.total|money }}</span></span>
+                </div>
+                {% if fc.upcoming is empty %}
+                    <p class="text-[12.5px] text-mm-muted">No dividends in the last 12 months to project from.</p>
+                {% else %}
+                    {% set fc_max = max(fc.months|map(m => m.amount)) %}
+                    <div class="flex items-end gap-1.5 h-[90px] border-b border-mm-border" role="img" aria-label="Expected dividends per month">
+                        {% for m in fc.months %}
+                            <span class="flex-1 rounded-t-sm {{ m.amount ? 'bg-rainbow-7' : 'bg-mm-surface-2' }}" style="height: {{ m.amount ? max(3, (m.amount / fc_max * 86)|round) : 2 }}px" title="{{ m.month|date('M Y') }}: {{ m.amount|money }}"></span>
+                        {% endfor %}
+                    </div>
+                    <div class="flex gap-1.5 -mt-1.5">
+                        {% for m in fc.months %}<span class="flex-1 text-center font-num text-[10px] text-mm-muted">{{ m.month|date('M')|first }}</span>{% endfor %}
+                    </div>
+                    <ul class="flex flex-col">
+                        {% for item in fc.upcoming|slice(0, 5) %}
+                            <li class="flex items-center gap-2 h-8 border-t border-mm-grid text-[12.5px]">
+                                <span class="w-12 font-num text-[11.5px] text-mm-muted">{{ item.date|date('d.m.') }}</span>
+                                <a href="{{ path('app_depot_position', {id: depot.id, isin: item.security.isin}) }}" data-turbo-frame="_top" class="flex-1 truncate hover:underline">{{ item.security.name }}</a>
+                                <span class="font-num text-xs text-mm-income">+{{ item.amount|money }}</span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    <p class="text-[11.5px] text-mm-muted">Estimate: last year’s payments of the positions still held, one year later.</p>
+                {% endif %}
+            </section>
+        </div>
         <p class="text-xs text-mm-muted">
             Prices and acquisition prices as reported by {{ depot.account.name }}. Returns over time (TTWROR/IRR) and a benchmark come next.
         </p>

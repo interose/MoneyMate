@@ -30,6 +30,7 @@
     <span class="font-num text-[11.5px] text-mm-muted whitespace-nowrap">{{ s.wkn ? 'WKN ' ~ s.wkn ~ ' · ' }}{{ s.isin }} · {{ s.type.label }}</span>
     {% if not p.held %}<twig:Ui:Badge>sold</twig:Ui:Badge>{% endif %}
     <div class="ml-auto flex items-center gap-2.5">
+        <twig:Ui:Button variant="secondary" href="{{ path('app_depot_security_edit', {id: depot.id, isin: s.isin}) }}" data-turbo-frame="mdl">Edit</twig:Ui:Button>
         <twig:Ui:Button href="{{ path('app_depot_booking_new', {id: depot.id, isin: s.isin, back: here}) }}" data-turbo-frame="mdl">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             Add booking
@@ -55,9 +56,31 @@
     {% if p.irr is null and p.irrReason == 'incomplete' %}
         <twig:Ui:Notice tone="warning">{{ reasons.incomplete }}</twig:Ui:Notice>
     {% endif %}
+    {% if p.benchmark %}
+        {% set bm = p.benchmark %}
+        {% set bm_irr = bm.irr is null ? '' : ' (' ~ f.pct(bm.irr, true) ~ ' p.a.)' %}
+        <twig:Ui:Notice tone="{{ bm.difference >= 0 ? 'success' : 'info' }}">
+            The same buys{{ p.held ? '' : ' and sales' }} in the {{ bm.name }} would be worth <strong class="font-num">{{ bm.value|money }}</strong> today{{ bm_irr }} –
+            this position is {{ bm.difference >= 0 ? 'ahead by' : 'behind by' }} <strong class="font-num">{{ bm.difference|abs|money }}</strong>.
+        </twig:Ui:Notice>
+    {% endif %}
 
     <div class="grid grid-cols-[2fr_1fr] gap-3">
         <section aria-labelledby="value-h" class="flex flex-col gap-3 p-4 rounded-lg border border-mm-border bg-mm-surface min-w-0">
+            {% if p.prices|length > 1 %}
+                {% set unit = s.priceCurrency == 'EUR' or not s.priceCurrency ? '€' : s.priceCurrency %}
+                <div class="flex items-center gap-4">
+                    <h2 id="value-h" class="text-[13.5px] font-semibold">Price</h2>
+                    <span class="flex items-center gap-1.5 text-xs text-mm-muted"><span class="text-rainbow-7" aria-hidden="true">▲</span>Buy</span>
+                    <span class="flex items-center gap-1.5 text-xs text-mm-muted"><span class="text-rainbow-4" aria-hidden="true">▼</span>Sell</span>
+                    <span class="ml-auto text-xs text-mm-muted">daily close in {{ unit }} · {{ s.ticker }} · Yahoo Finance</span>
+                </div>
+                <div class="h-[230px]" data-controller="depot-chart"
+                     data-depot-chart-points-value="{{ p.prices|json_encode }}"
+                     data-depot-chart-markers-value="{{ p.markers|json_encode }}"
+                     data-depot-chart-unit-value="{{ unit }}"
+                     {% if snap and snap.acquisitionPrice and unit == '€' %}data-depot-chart-line-value="{{ snap.acquisitionPrice }}" data-depot-chart-line-label-value="Ø cost"{% endif %}></div>
+            {% else %}
             <div class="flex items-center gap-4">
                 <h2 id="value-h" class="text-[13.5px] font-semibold">Position value</h2>
                 <span class="ml-auto text-xs text-mm-muted">one point per fetch day{{ p.history ? ' · since ' ~ (p.history|first).date|date('d.m.Y') }}</span>
@@ -67,8 +90,13 @@
                      data-depot-chart-points-value="{{ p.history|map(h => {date: h.date, value: h.value / 100})|json_encode }}"></div>
             {% else %}
                 <p class="h-[230px] flex items-center justify-center text-[12.5px] text-mm-muted text-center px-8">
-                    The chart starts with the second fetch day. A price history before that needs market data (a later step).
+                    {% if not s.ticker and s.tickerCheckedAt %}
+                        The price service found no symbol for this ISIN. Enter one under “Edit”, then “Update prices” on the Depot page.
+                    {% else %}
+                        No prices yet. “Update prices” on the Depot page loads the price history.
+                    {% endif %}
                 </p>
+            {% endif %}
             {% endif %}
         </section>
 

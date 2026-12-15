@@ -4,10 +4,14 @@ namespace App\Tests\Controller;
 
 use App\Config\SubAccountUsage;
 use App\Entity\HoldingSnapshot;
+use App\Entity\Security;
 use App\Entity\SecurityTransaction;
 use App\Entity\StockChampion;
 use App\Lib\Depot\BookingMatcher;
 use App\Lib\Depot\HoldingImporter;
+use App\Lib\Depot\SecurityResolver;
+use App\Lib\Market\PriceUpdater;
+use App\Repository\SecurityPriceRepository;
 use App\Tests\Support\AppWebTestCase;
 use App\Tests\Support\TestData;
 use Fhp\Model\StatementOfAccount\Transaction as FhpTransaction;
@@ -178,6 +182,94 @@ class DepotControllerTest extends AppWebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('main', 'bookings incomplete');
         self::assertSelectorTextContains('[role="status"]', 'don’t cover the cost basis');
+    }
+
+    public function testDividendForecastProjectsLastYearsPaymentsOfHeldPositions(): void
+    {
+        $depot = $this->depot();
+        $giro = $this->data->subAccount($this->data->account('Giro bank'), 'DE11120300000000000077');
+        $this->data->setMain($giro);
+        static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)], $depot);
+        $this->data->transaction($giro, 'Dividende', 641, date: new \DateTime('-2 months'), creditDebit: 'credit', description: 'Dividende US5949181045');
+        $this->data->transaction($giro, 'Dividende', 1840, date: new \DateTime('-3 months'), creditDebit: 'credit', description: 'Dividende DE0008404005 ALLIANZ');
+        $this->data->transaction($giro, 'Dividende', 500, date: new \DateTime('-14 months'), creditDebit: 'credit', description: 'Dividende US5949181045');
+        static::getContainer()->get(BookingMatcher::class)->match($depot);
+
+        $crawler = $this->client->request('GET', '/depot/?account='.$depot->getId());
+
+        $card = $crawler->filter('section[aria-labelledby="fc-h"]')->text();
+        self::assertStringContainsString('6,41 €', $card, 'Microsoft is held: its payment comes again');
+        self::assertStringNotContainsString('18,40', $card, 'Allianz was sold (not in the depot listing)');
+        self::assertStringContainsString('≈ 6,41 €', $card, 'payments older than 12 months are not projected');
+    }
+
+    public function testOverviewShowsTheDepotValue(): void
+    {
+        $depot = $this->depot();
+        $importer = static::getContainer()->get(HoldingImporter::class);
+        $importer->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 440.00, 245.00)], $depot, new \DateTimeImmutable('-1 day'));
+        $importer->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)], $depot);
+
+        $this->client->request('GET', '/');
+
+        self::assertSelectorTextContains('main a[href="/depot/"]', '4.070,70 €');
+        self::assertSelectorTextContains('main a[href="/depot/"]', '+110,70 €');
+    }
+
+    public function testPositionPageShowsPricesAndTheBenchmarkComparison(): void
+    {
+        $depot = $this->depot();
+        $giro = $this->data->subAccount($this->data->account('Giro bank'), 'DE11120300000000000077');
+        $this->data->setMain($giro);
+        static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 10, 450.00, 200.00)], $depot);
+        $this->data->transaction($giro, 'Wertpapierkauf', 200000, date: new \DateTime('-200 days'), description: 'US5949181045 STK 10');
+        static::getContainer()->get(BookingMatcher::class)->match($depot);
+        $prices = static::getContainer()->get(SecurityPriceRepository::class);
+        $msft = $this->em->getRepository(Security::class)->findOneBy(['isin' => 'US5949181045'])->setTicker('MSF.DE')->setPriceCurrency('EUR');
+        $world = static::getContainer()->get(SecurityResolver::class)->resolve(PriceUpdater::BENCHMARK_ISIN, PriceUpdater::BENCHMARK_NAME);
+        $this->em->flush();
+        $prices->store($msft, [(new \DateTimeImmutable('-201 days'))->format('Y-m-d') => 199.0, (new \DateTimeImmutable('-1 day'))->format('Y-m-d') => 450.0]);
+        $prices->store($world, [(new \DateTimeImmutable('-202 days'))->format('Y-m-d') => 100.0, (new \DateTimeImmutable('-1 day'))->format('Y-m-d') => 110.0]);
+
+        $crawler = $this->client->request('GET', '/depot/'.$depot->getId().'/position/US5949181045');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('#value-h', 'Price');
+        $markers = json_decode($crawler->filter('[data-controller="depot-chart"]')->attr('data-depot-chart-markers-value'), true);
+        self::assertCount(1, $markers);
+        self::assertEquals(200.0, $markers[0]['value'], 'booked price: 2.000 € / 10 pcs');
+        self::assertSelectorTextContains('main', '2.200,00 €', '2.000 € in the MSCI World at 100 → 20 units × 110');
+        self::assertSelectorTextContains('main', 'ahead by 2.300,00 €', '4.500 € − 2.200 €');
+    }
+
+    public function testPriceUpdateWithoutNetworkReportsTheFailure(): void
+    {
+        $depot = $this->depot();
+        static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)], $depot);
+
+        $this->client->request('POST', '/depot/prices', ['_token' => $this->csrfToken('depot-prices'), 'account' => $depot->getId()]);
+
+        self::assertResponseRedirects('/depot/?account='.$depot->getId());
+        $this->client->followRedirect();
+        $this->assertFlash('the price service did not answer');
+    }
+
+    public function testANewPriceSymbolDropsTheOldPrices(): void
+    {
+        $depot = $this->depot();
+        static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US02079K3059', 'A14Y6F', 'ALPHABET INC.CL.A DL-,001', 5, 160.00, 120.00)], $depot);
+        $alphabet = $this->em->getRepository(Security::class)->findOneBy(['isin' => 'US02079K3059'])->setTicker('WRONG.F')->setTickerCheckedAt(new \DateTimeImmutable());
+        $this->em->flush();
+        static::getContainer()->get(SecurityPriceRepository::class)->store($alphabet, ['2026-01-02' => 140.0]);
+
+        $crawler = $this->client->request('GET', '/depot/'.$depot->getId().'/position/US02079K3059/edit');
+        $this->client->submit($crawler->selectButton('Save')->form(['security[name]' => 'Alphabet A', 'security[ticker]' => 'abea.de']));
+
+        self::assertResponseRedirects('/depot/'.$depot->getId().'/position/US02079K3059');
+        $alphabet = $this->reload($alphabet);
+        self::assertSame('ABEA.DE', $alphabet->getTicker());
+        self::assertSame('Alphabet A', $alphabet->getName());
+        self::assertSame([], static::getContainer()->get(SecurityPriceRepository::class)->getSeries($alphabet));
     }
 
     public function testUnknownPositionIsNotFound(): void

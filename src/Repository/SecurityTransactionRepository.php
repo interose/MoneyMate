@@ -86,4 +86,17 @@ class SecurityTransactionRepository extends ServiceEntityRepository
             ->getQuery()
             ->getResult();
     }
+
+    public function findFirstDate(Security $security): ?\DateTimeImmutable
+    {
+        $date = $this->createQueryBuilder('st')
+            ->select('MIN(st.date)')
+            ->andWhere('st.security = :security')
+            ->andWhere('st.ignored = false')
+            ->setParameter('security', $security)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return $date ? new \DateTimeImmutable($date) : null;
+    }
 }

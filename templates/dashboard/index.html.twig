@@ -37,19 +37,25 @@
 
 <div class="flex-1 min-h-0 overflow-y-auto py-[18px] px-5 flex flex-col gap-4">
     {# KPIs #}
-    <div class="grid grid-cols-4 gap-3">
+    <div class="grid {{ depot ? 'grid-cols-5' : 'grid-cols-4' }} gap-3">
         {% set kpis = [
             {label: 'Income', value: f.euro(income, true), color: 'text-mm-income', delta: f.delta(income, previousIncome), delta_color: 'text-mm-muted', note: 'vs. ' ~ prev_name},
             {label: 'Spending', value: f.euro(-spending, true), color: 'text-mm-text', delta: f.delta(spending, previousSpending), delta_color: spending <= previousSpending ? 'text-mm-income' : 'text-mm-danger', note: 'vs. ' ~ f.euro(previousSpending) ~ ' in ' ~ prev_name},
             {label: 'Net saved', value: f.euro(net, true), color: net >= 0 ? 'text-mm-income' : 'text-mm-danger', delta: income > 0 ? (net / income * 100)|round ~ ' %' : '—', delta_color: 'text-mm-text', note: 'of income'},
             {label: 'Balance', value: balance is null ? '—' : f.euro(balance), color: 'text-mm-text', delta: f.euro(net, true), delta_color: net >= 0 ? 'text-mm-income' : 'text-mm-danger', note: 'since 1 ' ~ month|date('M')},
         ] %}
+        {% if depot %}
+            {% set kpis = kpis|merge([{label: 'Depot', value: f.euro(depot.value), color: 'text-mm-text', href: path('app_depot_index'),
+                delta: depot.change is null ? '' : f.euro(depot.change, true), delta_color: (depot.change ?? 0) >= 0 ? 'text-mm-income' : 'text-mm-danger',
+                note: depot.change is null ? 'as of ' ~ depot.date|date('d.m.') : 'since ' ~ depot.previousDate|date('d.m.')}]) %}
+        {% endif %}
         {% for kpi in kpis %}
-            <div class="flex flex-col gap-1.5 p-4 rounded-lg border border-mm-border bg-mm-surface">
+            {% set tag = kpi.href is defined ? 'a' : 'div' %}
+            <{{ tag }} {% if kpi.href is defined %}href="{{ kpi.href }}"{% endif %} class="flex flex-col gap-1.5 p-4 rounded-lg border border-mm-border bg-mm-surface {{ kpi.href is defined ? 'hover:border-mm-border-strong transition-colors' }}">
                 <span class="text-[11px] uppercase tracking-[.06em] text-mm-muted">{{ kpi.label }}</span>
                 <span class="font-num text-[22px] font-medium {{ kpi.color }}">{{ kpi.value }}</span>
                 <span class="text-xs text-mm-muted"><span class="font-num {{ kpi.delta_color }}">{{ kpi.delta }}</span> {{ kpi.note }}</span>
-            </div>
+            </{{ tag }}>
         {% endfor %}
     </div>
 

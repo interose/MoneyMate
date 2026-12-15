@@ -12,7 +12,11 @@ use App\Lib\FinTs\FinTsSymfonyAdapter;
 use App\Lib\FinTs\TanRequiredException;
 use App\Lib\Manager\DepotManager;
 use App\Lib\Manager\SettingsManager;
+use App\Lib\Market\PriceUpdater;
 use App\Lib\Transaction\ImportHandler;
+use Symfony\Component\HttpFoundation\Request;
+use App\Form\SecurityType;
+use App\Repository\SecurityPriceRepository;
 use App\Repository\SecurityRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -39,6 +43,61 @@ class DepotController extends AbstractController
             'depot' => $depot,
             'data' => $depot ? $depotManager->build($depot) : null,
         ]);
+    }
+
+    #[Route('/prices', name: 'app_depot_prices', methods: ['POST'])]
+    public function updatePrices(Request $request, PriceUpdater $updater): Response
+    {
+        if (!$this->isCsrfTokenValid('depot-prices', $request->request->getString('_token'))) {
+            throw $this->createAccessDeniedException();
+        }
+        $stats = $updater->updateAll();
+
+        if ($stats['securities'] > 0) {
+            $this->addFlash('success', sprintf('Prices updated for %d securities (%d new closes).', $stats['securities'], $stats['prices']));
+        }
+        if ($stats['rateLimited']) {
+            $this->addFlash('error', sprintf('Yahoo Finance refuses requests at the moment, %d securities are still missing. Try again later – prices already stored are kept.', count($stats['failed'])));
+        } elseif ($stats['failed']) {
+            $this->addFlash('error', sprintf('No prices for %s – the price service did not answer.', implode(', ', array_slice($stats['failed'], 0, 5)).(count($stats['failed']) > 5 ? ' …' : '')));
+        }
+        if ($stats['unknown']) {
+            $this->addFlash('warning', sprintf('No price symbol found for %s – you can enter one on the position page (Edit).', implode(', ', array_slice($stats['unknown'], 0, 5)).(count($stats['unknown']) > 5 ? ' …' : '')));
+        }
+        $back = $request->request->getString('account');
+
+        return $this->redirectToRoute('app_depot_index', $back ? ['account' => $back] : [], Response::HTTP_SEE_OTHER);
+    }
+
+    /**
+     * Name and price symbol of a security (modal on the position page). A new symbol drops the
+     * prices of the old one; the next price update loads the history again.
+     */
+    #[Route('/{id}/position/{isin}/edit', name: 'app_depot_security_edit', methods: ['GET', 'POST'], requirements: ['isin' => '[A-Z]{2}[A-Z0-9]{9}[0-9]'])]
+    public function editSecurity(Request $request, SubAccount $subAccount, string $isin, SecurityRepository $securityRepository, SecurityPriceRepository $priceRepository, EntityManagerInterface $entityManager): Response
+    {
+        $this->assertDepot($subAccount);
+        $security = $securityRepository->findOneBy(['isin' => $isin]) ?? throw $this->createNotFoundException();
+        $oldTicker = $security->getTicker();
+        $form = $this->createForm(SecurityType::class, $security, [
+            'action' => $this->generateUrl('app_depot_security_edit', ['id' => $subAccount->getId(), 'isin' => $isin]),
+        ]);
+        $form->handleRequest($request);
+
+        if ($form->isSubmitted() && $form->isValid()) {
+            $ticker = $security->getTicker() ? strtoupper(trim($security->getTicker())) : null;
+            $security->setTicker($ticker);
+            if ($ticker !== $oldTicker) {
+                $priceRepository->removeFor($security);
+                $security->setPriceCurrency(null)->setTickerCheckedAt($ticker ? new \DateTimeImmutable() : null);
+            }
+            $entityManager->flush();
+            $this->addFlash('success', $ticker !== $oldTicker && $ticker ? 'Saved. “Update prices” loads the prices for '.$ticker.'.' : 'Saved.');
+
+            return $this->redirectToRoute('app_depot_position', ['id' => $subAccount->getId(), 'isin' => $isin], Response::HTTP_SEE_OTHER);
+        }
+
+        return $this->render('depot/security_modal.html.twig', ['form' => $form, 'security' => $security, 'depot' => $subAccount]);
     }
 
     #[Route('/{id}/position/{isin}', name: 'app_depot_position', methods: ['GET'], requirements: ['isin' => '[A-Z]{2}[A-Z0-9]{9}[0-9]'])]

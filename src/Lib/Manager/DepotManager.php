@@ -10,6 +10,9 @@ use App\Entity\SecurityTransaction;
 use App\Entity\StockChampion;
 use App\Entity\SubAccount;
 use App\Lib\Depot\ReturnCalculator;
+use App\Lib\Market\PriceUpdater;
+use App\Repository\SecurityPriceRepository;
+use App\Repository\SecurityRepository;
 use App\Repository\HoldingSnapshotRepository;
 use App\Repository\SecurityTransactionRepository;
 use App\Repository\StockChampionRepository;
@@ -30,6 +33,8 @@ final class DepotManager
         private readonly HoldingSnapshotRepository $snapshotRepository,
         private readonly StockChampionRepository $championRepository,
         private readonly SecurityTransactionRepository $securityTransactionRepository,
+        private readonly SecurityPriceRepository $priceRepository,
+        private readonly SecurityRepository $securityRepository,
     ) {
     }
 
@@ -78,7 +83,104 @@ final class DepotManager
             'history' => array_map(static fn (string $day, int $value): array => ['date' => $day, 'value' => $value], array_keys($history), $history),
             'allocation' => $this->allocationByType($positions, $total),
             'bookings' => $this->bookings($depot),
-            'returns' => $this->returns($bookings, $total, $withCost ? $cost : null),
+            'returns' => $returns = $this->returns($bookings, $total, $withCost ? $cost : null),
+            'benchmark' => $returns['complete'] ? $this->benchmark($bookings, $total) : null,
+            'forecast' => $this->dividendForecast($bookings, array_map(static fn (HoldingSnapshot $s): int => $s->getSecurity()->getId(), $snapshots)),
+        ];
+    }
+
+    /**
+     * First booking or snapshot of a security in any depot.
+     */
+    public function firstActivity(Security $security): ?\DateTimeImmutable
+    {
+        $dates = array_filter([
+            $this->securityTransactionRepository->findFirstDate($security),
+            $this->snapshotRepository->findFirstDate($security),
+        ]);
+
+        return $dates ? min($dates) : null;
+    }
+
+    /**
+     * All depots together for the Overview: value of the latest fetch and the change since the
+     * fetch day before. Null without any fetched depot.
+     *
+     * @return array{value: int, change: ?int, previousDate: ?\DateTimeImmutable, date: \DateTimeImmutable}|null
+     */
+    public function summary(): ?array
+    {
+        $value = $previous = 0;
+        $date = $previousDate = null;
+        foreach ($this->getDepots() as $depot) {
+            $history = $this->snapshotRepository->getValueByDay($depot);
+            if ([] === $history) {
+                continue;
+            }
+            $value += end($history);
+            $day = new \DateTimeImmutable(array_key_last($history));
+            $date = max($date ?? $day, $day);
+            if (count($history) > 1) {
+                $previous += array_values($history)[count($history) - 2];
+                $before = new \DateTimeImmutable(array_keys($history)[count($history) - 2]);
+                $previousDate = max($previousDate ?? $before, $before);
+            } else {
+                $previous += end($history);
+            }
+        }
+
+        return null === $date ? null : [
+            'value' => $value,
+            'change' => $previousDate ? $value - $previous : null,
+            'previousDate' => $previousDate,
+            'date' => $date,
+        ];
+    }
+
+    /**
+     * Expected dividends of the next 12 months: every dividend of the last 12 months of a
+     * position still held, one year later, same amount (an estimate: no announced dates,
+     * no change in the number of shares).
+     *
+     * @param SecurityTransaction[] $bookings active bookings of the depot
+     * @param int[]                 $heldIds  security ids in the latest snapshot
+     *
+     * @return array{upcoming: list<array{date: \DateTimeImmutable, security: Security, amount: int}>, months: list<array{month: \DateTimeImmutable, amount: int}>, total: int}
+     */
+    private function dividendForecast(array $bookings, array $heldIds): array
+    {
+        $today = new \DateTimeImmutable('today');
+        $since = $today->modify('-12 months');
+        $upcoming = [];
+        foreach ($bookings as $booking) {
+            if (SecurityTransactionType::DIVIDEND === $booking->getType()
+                && $booking->getDate() >= $since
+                && in_array($booking->getSecurity()->getId(), $heldIds, true)) {
+                $date = $booking->getDate()->modify('+1 year');
+                if ($date >= $today) {
+                    $upcoming[] = ['date' => $date, 'security' => $booking->getSecurity(), 'amount' => $booking->getAmount()];
+                }
+            }
+        }
+        usort($upcoming, static fn (array $a, array $b): int => $a['date'] <=> $b['date']);
+
+        $months = [];
+        $first = $today->modify('first day of this month');
+        for ($i = 0; $i < 12; ++$i) {
+            $month = $first->modify(sprintf('+%d months', $i));
+            $months[$month->format('Y-m')] = ['month' => $month, 'amount' => 0];
+        }
+        foreach ($upcoming as $item) {
+            $key = $item['date']->format('Y-m');
+            if (isset($months[$key])) {
+                $months[$key]['amount'] += $item['amount'];
+            }
+        }
+
+        return [
+            'upcoming' => $upcoming,
+            'months' => array_values($months),
+            'total' => array_sum(array_column($upcoming, 'amount')),
         ];
     }
 
@@ -106,6 +208,9 @@ final class DepotManager
         }
         $history = $this->snapshotRepository->getValueByDayForSecurity($depot, $security);
         $champion = $security->getWkn() ? $this->championRepository->findOneBy(['wkn' => $security->getWkn()]) : null;
+        $returns = $this->returns($active, $value, $cost);
+        $first = $returns['firstBooking'] ?? ($history ? new \DateTimeImmutable(array_key_first($history)) : null);
+        $prices = $this->priceRepository->getSeries($security, ($first ?? new \DateTimeImmutable('-1 year'))->modify('-30 days'));
 
         return [
             'security' => $security,
@@ -122,7 +227,99 @@ final class DepotManager
             'bookings' => array_reverse($bookings),
             'history' => array_map(static fn (string $day, int $v): array => ['date' => $day, 'value' => $v], array_keys($history), $history),
             'champion' => $champion,
-        ] + $this->returns($active, $value, $cost);
+            'prices' => array_map(static fn (string $day, float $close): array => ['date' => $day, 'value' => $close], array_keys($prices), $prices),
+            'markers' => $this->markers($active, $prices),
+            'benchmark' => $returns['complete'] ? $this->benchmark($active, $value) : null,
+        ] + $returns;
+    }
+
+    /**
+     * Buys and sells on the price chart: at the booked price when the pieces are known,
+     * otherwise at that day's close.
+     *
+     * @param SecurityTransaction[] $bookings
+     * @param array<string, float>  $prices
+     *
+     * @return list<array{date: string, value: float, type: string, label: string}>
+     */
+    private function markers(array $bookings, array $prices): array
+    {
+        $markers = [];
+        foreach ($bookings as $booking) {
+            if (SecurityTransactionType::DIVIDEND === $booking->getType()) {
+                continue;
+            }
+            $price = $booking->getQuantity() > 0
+                ? $booking->getAmount() / 100 / (float) $booking->getQuantity()
+                : self::closeOn($prices, $booking->getDate());
+            if (null !== $price) {
+                $markers[] = [
+                    'date' => $booking->getDate()->format('Y-m-d'),
+                    'value' => round($price, 4),
+                    'type' => $booking->getType()->value,
+                    'label' => $booking->getType()->label().' '.number_format($booking->getAmount() / 100, 2, ',', '.').' €'
+                        .($booking->getQuantity() ? ' · '.rtrim(rtrim(number_format((float) $booking->getQuantity(), 6, ',', '.'), '0'), ',').' pcs' : ''),
+                ];
+            }
+        }
+
+        return $markers;
+    }
+
+    /**
+     * The same money in the benchmark: every buy buys benchmark units at that day's close,
+     * every sale and dividend sells them. Null while the benchmark prices don't reach back far enough.
+     *
+     * @param SecurityTransaction[] $bookings active ones
+     *
+     * @return array{name: string, value: int, irr: ?float, asOf: \DateTimeImmutable}|null
+     */
+    private function benchmark(array $bookings, int $value): ?array
+    {
+        $benchmark = $this->securityRepository->findOneBy(['isin' => PriceUpdater::BENCHMARK_ISIN]);
+        $prices = $benchmark ? $this->priceRepository->getSeries($benchmark) : [];
+        if ([] === $prices || [] === $bookings) {
+            return null;
+        }
+
+        $units = 0.0;
+        foreach ($bookings as $booking) {
+            $close = self::closeOn($prices, $booking->getDate());
+            if (null === $close) {
+                return null;
+            }
+            $units += (SecurityTransactionType::BUY === $booking->getType() ? 1 : -1) * $booking->getAmount() / $close;
+        }
+        $benchmarkValue = (int) round(max(0.0, $units) * end($prices));
+        $flows = ReturnCalculator::cashFlows($bookings, $benchmarkValue, new \DateTimeImmutable('today'));
+        $irr = ReturnCalculator::spanDays($flows) >= ReturnCalculator::MIN_DAYS ? ReturnCalculator::irr($flows) : null;
+
+        return [
+            'name' => 'MSCI World',
+            'value' => $benchmarkValue,
+            'difference' => $value - $benchmarkValue,
+            'irr' => null !== $irr ? $irr * 100 : null,
+            'asOf' => new \DateTimeImmutable(array_key_last($prices)),
+        ];
+    }
+
+    /**
+     * Last close on or before the day; null before the first known close.
+     *
+     * @param array<string, float> $prices per Y-m-d, oldest first
+     */
+    private static function closeOn(array $prices, \DateTimeImmutable $day): ?float
+    {
+        $close = null;
+        $key = $day->format('Y-m-d');
+        foreach ($prices as $date => $price) {
+            if ($date > $key) {
+                break;
+            }
+            $close = $price;
+        }
+
+        return $close;
     }
 
     /**

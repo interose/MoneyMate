@@ -1,0 +1,21 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Edit {{ security.name }}{% endblock %}
+
+{% block body %}
+<turbo-frame id="mdl">
+    {{ form_start(form) }}
+        <twig:Ui:ModalPanel title="Edit security" subtitle="{{ security.isin }}{{ security.wkn ? ' · WKN ' ~ security.wkn }}" hint="esc close">
+            {% import 'settings_account/_macros.html.twig' as ui %}
+            <div class="flex flex-col gap-4">
+                {{ ui.field(form.name, {attr: {autofocus: true}}) }}
+                {{ ui.field(form.ticker, {mono: true, attr: {placeholder: 'e.g. ABEA.DE'}, help: 'Found by ISIN when empty. If the price service finds none, look the security up on finance.yahoo.com and enter its symbol, preferably a German listing (.DE, .F) so prices are in euros.'}) }}
+            </div>
+            <twig:block name="footer">
+                <twig:Ui:Button variant="secondary" data-action="mdl#close">Cancel</twig:Ui:Button>
+                <twig:Ui:Button type="submit">Save</twig:Ui:Button>
+            </twig:block>
+        </twig:Ui:ModalPanel>
+    {{ form_end(form) }}
+</turbo-frame>
+{% endblock %}

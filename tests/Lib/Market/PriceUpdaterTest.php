@@ -1,0 +1,100 @@
+<?php
+
+namespace App\Tests\Lib\Market;
+
+use App\Config\SubAccountUsage;
+use App\Entity\Security;
+use App\Lib\Depot\HoldingImporter;
+use App\Lib\Depot\SecurityResolver;
+use App\Lib\Manager\DepotManager;
+use App\Lib\Market\PriceProvider;
+use App\Lib\Market\PriceUpdater;
+use App\Repository\SecurityPriceRepository;
+use App\Repository\SecurityRepository;
+use App\Tests\Support\AppWebTestCase;
+use App\Tests\Support\TestData;
+use Psr\Log\NullLogger;
+
+class PriceUpdaterTest extends AppWebTestCase
+{
+    public function testLooksUpTheTickerOnceLoadsHistoryAndThenOnlyMissingDays(): void
+    {
+        $depot = $this->data->subAccount($this->data->account(), 'DE11120300000000000001', SubAccountUsage::DEPOT);
+        static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)], $depot);
+        $provider = new FakePriceProvider(['US5949181045' => 'MSF.DE', PriceUpdater::BENCHMARK_ISIN => 'EUNL.DE']);
+
+        $stats = $this->updater($provider)->updateAll();
+
+        self::assertSame(2, $stats['securities'], 'Microsoft and the benchmark');
+        $msft = $this->em->getRepository(Security::class)->findOneBy(['isin' => 'US5949181045']);
+        self::assertSame('MSF.DE', $msft->getTicker());
+        self::assertSame('EUR', $msft->getPriceCurrency());
+        self::assertCount(3, static::getContainer()->get(SecurityPriceRepository::class)->getSeries($msft));
+        $firstFrom = $provider->requests['MSF.DE'][0];
+        self::assertSame((new \DateTimeImmutable('-7 days'))->format('Y-m-d'), $firstFrom->format('Y-m-d'), 'a week before the first snapshot');
+
+        $this->updater($provider)->updateAll();
+
+        self::assertSame(1, $provider->lookups['US5949181045'], 'the ticker is looked up once');
+        self::assertSame(
+            (new \DateTimeImmutable('today'))->format('Y-m-d'),
+            end($provider->requests['MSF.DE'])->format('Y-m-d'),
+            'afterwards only from the day after the last stored close',
+        );
+    }
+
+    public function testUnknownSymbolIsNotAskedForAgainWithinAWeek(): void
+    {
+        $depot = $this->data->subAccount($this->data->account(), 'DE11120300000000000001', SubAccountUsage::DEPOT);
+        static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)], $depot);
+        $provider = new FakePriceProvider([PriceUpdater::BENCHMARK_ISIN => 'EUNL.DE']);
+
+        $stats = $this->updater($provider)->updateAll();
+        $this->updater($provider)->updateAll();
+
+        self::assertSame(['Microsoft'], $stats['unknown']);
+        self::assertSame(1, $provider->lookups['US5949181045']);
+    }
+
+    private function updater(PriceProvider $provider): PriceUpdater
+    {
+        $c = static::getContainer();
+
+        return new PriceUpdater($provider, $c->get(SecurityRepository::class), $c->get(SecurityPriceRepository::class),
+            $c->get(SecurityResolver::class), $c->get(DepotManager::class), $this->em, new NullLogger());
+    }
+}
+
+/**
+ * Three closes up to yesterday, then one for today; records what was asked.
+ */
+final class FakePriceProvider implements PriceProvider
+{
+    public array $lookups = [];
+    public array $requests = [];
+
+    public function __construct(private readonly array $symbols)
+    {
+    }
+
+    public function findSymbol(string $isin): ?array
+    {
+        $this->lookups[$isin] = ($this->lookups[$isin] ?? 0) + 1;
+
+        return isset($this->symbols[$isin]) ? ['symbol' => $this->symbols[$isin], 'exchange' => 'GER'] : null;
+    }
+
+    public function history(string $symbol, \DateTimeImmutable $from): array
+    {
+        $this->requests[$symbol][] = $from;
+        $closes = [];
+        foreach (['-3 days', '-2 days', '-1 day', 'today'] as $i => $day) {
+            $date = new \DateTimeImmutable($day);
+            if ($date >= $from->setTime(0, 0) && ('today' !== $day || count($this->requests[$symbol]) > 1)) {
+                $closes[$date->format('Y-m-d')] = 100.0 + $i;
+            }
+        }
+
+        return ['currency' => 'EUR', 'closes' => $closes];
+    }
+}
