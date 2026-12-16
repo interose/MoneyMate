@@ -90,6 +90,10 @@ class DepotBookingControllerTest extends AppWebTestCase
         $recognizedId = $recognized->getId();
         $manualId = $manual->getId();
 
+        $crawler = $this->client->request('GET', '/depot/'.$depot->getId().'/bookings');
+        self::assertSame('Ignore this booking?', $crawler->filter('form[action$="/booking/'.$recognizedId.'/delete"]')->attr('data-turbo-confirm'));
+        self::assertSame('Delete this booking?', $crawler->filter('form[action$="/booking/'.$manualId.'/delete"]')->attr('data-turbo-confirm'));
+
         $this->client->request('POST', '/depot/booking/'.$recognizedId.'/delete', ['_token' => $this->csrfToken('booking-'.$recognizedId)]);
         self::assertResponseRedirects('/depot/'.$depot->getId().'/bookings');
         $this->client->request('POST', '/depot/booking/'.$manualId.'/delete', ['_token' => $this->csrfToken('booking-'.$manualId)]);

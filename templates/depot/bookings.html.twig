@@ -64,7 +64,10 @@
                                         <a href="{{ path('app_depot_booking_edit', {id: b.id}) }}" data-turbo-frame="mdl" aria-label="Edit booking" class="inline-flex w-7 h-7 items-center justify-center rounded-md text-mm-muted hover:text-mm-text hover:bg-mm-surface-2">
                                             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>
                                         </a>
-                                        <form method="post" action="{{ path('app_depot_booking_delete', {id: b.id}) }}">
+                                        <form method="post" action="{{ path('app_depot_booking_delete', {id: b.id}) }}"
+                                              data-turbo-confirm="{{ b.manual ? 'Delete this booking?' : 'Ignore this booking?' }}"
+                                              data-confirm-text="{{ b.type.label }} · {{ b.asset.name }} · {{ b.date|date('d.m.Y') }} · {{ b.amount|money }}. {{ b.manual ? 'It was entered by hand and can\'t be restored.' : 'It stays linked to its bank booking and can be restored.' }}"
+                                              data-confirm-label="{{ b.manual ? 'Delete booking' : 'Ignore booking' }}">
                                             <input type="hidden" name="_token" value="{{ csrf_token('booking-' ~ b.id) }}">
                                             <button type="submit" aria-label="{{ b.manual ? 'Delete booking' : 'Ignore booking' }}" title="{{ b.manual ? 'Delete' : 'Ignore (stays linked to its bank booking)' }}" class="inline-flex w-7 h-7 items-center justify-center rounded-md text-mm-muted hover:text-mm-danger hover:bg-mm-surface-2">
                                                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>

@@ -148,7 +148,7 @@
             <span class="font-num text-[11.5px] text-mm-muted">⌘↵ save · esc close</span>
             {% if rule.id %}
                 <input type="hidden" name="_token" value="{{ csrf_token('delete-rule-' ~ rule.id) }}">
-                <twig:Ui:Button type="submit" variant="danger" formaction="{{ path('app_settings_rule_delete', {id: rule.id}) }}" formnovalidate data-action="rule-editor#confirmDelete" class="ml-3">Delete rule</twig:Ui:Button>
+                <twig:Ui:Button type="submit" variant="danger" formaction="{{ path('app_settings_rule_delete', {id: rule.id}) }}" formnovalidate data-turbo-confirm="Delete this rule?" data-confirm-text="Transactions keep their categories." data-confirm-label="Delete rule" class="ml-3">Delete rule</twig:Ui:Button>
             {% endif %}
             <twig:Ui:Button variant="secondary" class="ml-auto" data-action="mdl#close">Cancel</twig:Ui:Button>
             <twig:Ui:Button type="submit">{{ rule.id ? 'Save rule' : 'Create rule' }}</twig:Ui:Button>

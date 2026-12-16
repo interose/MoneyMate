@@ -77,12 +77,6 @@ export default class extends Controller {
         this.element.requestSubmit();
     }
 
-    confirmDelete(event) {
-        if (!window.confirm('Delete this rule? Transactions keep their categories.')) {
-            event.preventDefault();
-        }
-    }
-
     // The "assign now" checkbox only makes sense when uncategorized transactions match
     #syncApply() {
         const result = this.previewTarget.querySelector('[data-apply-label]');

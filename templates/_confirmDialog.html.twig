@@ -1,0 +1,23 @@
+{#
+    Replaces the browser's confirm box for everything with data-turbo-confirm (see assets/confirm_dialog.js).
+    On the form or its submit button: data-turbo-confirm="Delete this rule?" (title),
+    optional data-confirm-text (explanation) and data-confirm-label (text of the red button).
+#}
+<dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-text"
+        class="bg-mm-surface border border-mm-border-strong rounded-xl w-[440px] max-w-[95vw] p-0 overflow-hidden text-mm-text font-ui text-[13px] shadow-[0_30px_80px_rgba(0,0,0,.5)] backdrop:bg-mm-scrim/60">
+    <form method="dialog">
+        <div class="flex gap-4 p-5">
+            <div class="w-10 h-10 shrink-0 rounded-[10px] bg-mm-danger/15 text-mm-danger flex items-center justify-center">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>
+            </div>
+            <div class="flex-1 min-w-0 flex flex-col gap-1.5 pt-0.5">
+                <h2 id="confirm-dialog-title" class="text-[15px] font-semibold break-words"></h2>
+                <p id="confirm-dialog-text" class="text-mm-muted leading-normal"></p>
+            </div>
+        </div>
+        <div class="flex justify-end gap-2 px-5 py-3.5 border-t border-mm-border">
+            <twig:Ui:Button type="submit" variant="secondary" value="cancel" autofocus>Cancel</twig:Ui:Button>
+            <twig:Ui:Button type="submit" variant="danger" value="confirm" data-confirm-button>Confirm</twig:Ui:Button>
+        </div>
+    </form>
+</dialog>

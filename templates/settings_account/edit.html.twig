@@ -100,7 +100,7 @@
                 <span class="text-xs text-mm-muted leading-normal">{{ transactionCount }} imported transactions belong to this connection, so it can't be removed. Disable its accounts instead.</span>
             {% else %}
                 <span class="text-xs text-mm-muted leading-normal">Deletes the stored credentials and the accounts of this connection.</span>
-                <form method="post" action="{{ path('app_settings_account_delete', {id: account.id}) }}" data-turbo-confirm="Remove {{ account.name }}?">
+                <form method="post" action="{{ path('app_settings_account_delete', {id: account.id}) }}" data-turbo-confirm="Remove {{ account.name }}?" data-confirm-text="The stored credentials and the accounts of this connection are deleted." data-confirm-label="Remove connection">
                     <input type="hidden" name="_token" value="{{ csrf_token('account-delete-' ~ account.id) }}">
                     <twig:Ui:Button type="submit" variant="danger" size="sm">Remove {{ account.name }}…</twig:Ui:Button>
                 </form>

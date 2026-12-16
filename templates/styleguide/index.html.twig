@@ -327,6 +327,14 @@
         </twig:Ui:FetchProgress>
     </section>
 
+    {# Confirmation #}
+    <section>
+        {{ _self.section('Rückfrage', 'data-turbo-confirm am Formular oder Button öffnet den eigenen Dialog statt der Browser-Box; data-confirm-text und data-confirm-label sind optional.') }}
+        <form method="get" action="{{ path('app_styleguide') }}" data-turbo-confirm="Delete this rule?" data-confirm-text="Transactions keep their categories." data-confirm-label="Delete rule">
+            <twig:Ui:Button type="submit" variant="danger">Delete rule</twig:Ui:Button>
+        </form>
+    </section>
+
     {# Modal panel #}
     <section>
         {{ _self.section('Dialog', 'Ui:ModalPanel ist der Inhalt des globalen Dialogs (turbo-frame mdl). Zweispaltig wie im Regel-Dialog: Eingaben links, Live-Vorschau rechts.') }}

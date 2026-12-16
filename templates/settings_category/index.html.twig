@@ -139,7 +139,7 @@
         <div class="flex items-center pt-3 pb-2 px-6">
             <span class="text-[11px] font-semibold uppercase tracking-[.06em] text-mm-muted">{{ group ? 'Categories in ' ~ group.name : 'Categories without a group' }}</span>
             {% if group and categories|length == 0 %}
-                <form action="{{ path('app_settings_categorygroup_delete', {id: group.id}) }}" method="post" class="ml-auto">
+                <form action="{{ path('app_settings_categorygroup_delete', {id: group.id}) }}" method="post" class="ml-auto" data-turbo-confirm="Delete {{ group.name }}?" data-confirm-text="The group has no categories. Its budget and colour are deleted with it." data-confirm-label="Delete group">
                     <input type="hidden" name="_token" value="{{ csrf_token('category-group-delete-' ~ group.id) }}">
                     <twig:Ui:Button type="submit" variant="danger" size="sm">Delete group</twig:Ui:Button>
                 </form>

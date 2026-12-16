@@ -127,6 +127,7 @@ All pages use the "Graphite" design. The frame is `base.html.twig` (fonts, `data
 - Tables: `.mm-grid-wrap`/`.mm-grid` (dense 26 px ExtJS-style grid, `.date`, `.num`, `aria-selected` row) is **only** for the transaction table. Every other table (rules, categories, accounts, champions, overview lists) uses `.mm-table-wrap`/`.mm-table` (46 px rows, padding, horizontal rules only, `.num`, `.actions`, `aria-disabled` row; `.mm-table-compact` = 38 px inside cards).
 - List pages with search and filters (Stock, Rules) put the controls in a GET form outside a `data-turbo-action="advance"` turbo-frame; controls inside the frame join it via `form="…"` (`search_filter_controller.js`). Settings-like pages save on change (`autosubmit_controller.js`).
 - Modals: link with `data-turbo-frame="mdl"`; the response wraps its content in `<turbo-frame id="mdl">`, usually with `Ui:ModalPanel`. A wide modal marks its root with `.mm-modal-wide` (rule editor). Inside `<twig:…>` content blocks, macros must be imported again.
+- Confirmations: never `window.confirm()`. Put `data-turbo-confirm="Question?"` on the form or its submit button, optionally with `data-confirm-text` and `data-confirm-label`; `assets/confirm_dialog.js` asks in `_confirmDialog.html.twig`.
 - Forms: `form/layout.html.twig` gives unstyled fields the `mm-*` classes; most templates render fields by hand.
 - Other CSS classes: `.mm-segmented` (filter pills, `aria-pressed`/`aria-current`), `.mm-label`/`.mm-input`/`.mm-help`/`.mm-error`, `.mm-dropdown*` (searchable category dropdown), `.mm-switch`, `.mm-kbd`.
 

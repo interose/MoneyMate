@@ -65,6 +65,19 @@ class CategoryControllerTest extends AppWebTestCase
         self::assertNull($this->em->getRepository(Category::class)->findOneBy(['name' => 'Brand new']));
     }
 
+    public function testDeletingAsksForConfirmation(): void
+    {
+        $category = $this->data->category('Food & "Drinks"', $this->data->group());
+        $empty = $this->data->group('Empty group');
+
+        $button = $this->client->request('GET', '/settings/categories/'.$category->getId().'/edit')->filter('button[formaction$="/delete"]');
+        self::assertSame('Delete Food & "Drinks"?', $button->attr('data-turbo-confirm'));
+        self::assertSame('Delete category', $button->attr('data-confirm-label'));
+
+        $form = $this->client->request('GET', '/settings/categories/?group='.$empty->getId())->filter('form[action$="/groups/'.$empty->getId().'/delete"]');
+        self::assertSame('Delete Empty group?', $form->attr('data-turbo-confirm'));
+    }
+
     public function testUsedCategoryAndNonEmptyGroupAreNotDeleted(): void
     {
         $sub = $this->data->subAccount($this->data->account());

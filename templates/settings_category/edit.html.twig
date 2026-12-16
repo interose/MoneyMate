@@ -27,7 +27,7 @@
             </div>
             <twig:block name="footer">
                 {% if not usage.transactions and not usage.rules %}
-                    <twig:Ui:Button type="submit" variant="danger" formaction="{{ path('app_settings_category_delete', {id: category.id}) }}" formnovalidate>Delete</twig:Ui:Button>
+                    <twig:Ui:Button type="submit" variant="danger" formaction="{{ path('app_settings_category_delete', {id: category.id}) }}" formnovalidate data-turbo-confirm="Delete {{ category.name }}?" data-confirm-text="No transactions or rules use this category." data-confirm-label="Delete category">Delete</twig:Ui:Button>
                 {% endif %}
                 <twig:Ui:Button variant="secondary" data-action="mdl#close">Cancel</twig:Ui:Button>
                 <twig:Ui:Button type="submit">Save</twig:Ui:Button>
