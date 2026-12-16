@@ -29,7 +29,7 @@ Tests: `make test` (creates/migrates the `_test` database, loads `AppFixtures`, 
 - Tests never contact a bank or the internet: in `test` the HttpClient answers every request with 503 (`NoNetworkResponseFactory`), and FinTS routes are only tested via results prepared in the session. Don't add tests that run `FinTsSymfonyAdapter` against a bank.
 - Unit tests live next to the code they cover (`tests/Lib/...`, `tests/Service/...`).
 
-Other commands: `bin/console app:stock-import` (stock champion import, `src/Command/StockImportCommand.php`), `bin/console app:prices:update` (daily closes of all depot assets and the benchmark; for cron add `--no-debug`), `bin/console app:depot:import-pdf` (ING depot PDFs, see Depot).
+Other commands: `bin/console app:stock-import` (stock champion import, `src/Command/StockImportCommand.php`), `bin/console app:prices:update` (daily closes of all depot assets and the benchmark; for cron add `--no-debug`).
 
 Linting: **no PHP-CS-Fixer config, PHPStan or Rector is set up**, and the Makefile has no `cs-check`/`cs-fix`/`stan` target. Don't invent one. Write code in Symfony coding style (`@Symfony`). If you want to add tooling, ask first and wire it into the Makefile.
 
@@ -93,7 +93,6 @@ Flow:
 - Prices: `PriceProvider` interface, `YahooPriceProvider` (unofficial API: plain requests, 0.4 s apart, one retry, cookie+crumb only as last resort, 429 → `PriceProviderException` code 429 and the run stops), `PriceUpdater` (ticker lookup once by ISIN, history from a week before the first activity, then only missing days; benchmark `IE00B4L5Y983` from the oldest booking). Tickers can be set by hand on the position page (Edit). Benchmark comparison = the same bookings bought/sold in the benchmark.
 - Bookings page `/depot/{id}/bookings` (`DepotBookingController`, `DepotBookingManager`): add, edit, ignore/restore.
 
-- PDF import: `bin/console app:depot:import-pdf <dir> [--depot=<id>] [--dry-run] [--all]` (`IngPdfImporter`, `smalot/pdfparser`) reads ING Abrechnungen (buy, sell, dividend) as manual bookings with quantities, for the time before the fetched statements. It skips PDFs whose booking already exists (same asset, type and amount within 7 days). `BookingMatcher` does not look for manual bookings, so fetch and recognize first, import PDFs afterwards.
 
 Open points: TTWROR (needs quantities per day).
 
