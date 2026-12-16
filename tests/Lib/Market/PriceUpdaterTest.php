@@ -29,6 +29,8 @@ class PriceUpdaterTest extends AppWebTestCase
         $msft = $this->em->getRepository(Asset::class)->findOneBy(['isin' => 'US5949181045']);
         self::assertSame('MSF.DE', $msft->getTicker());
         self::assertSame('EUR', $msft->getPriceCurrency());
+        $stored = $this->em->getConnection()->fetchOne('SELECT price_currency FROM asset WHERE isin = ?', [PriceUpdater::BENCHMARK_ISIN]);
+        self::assertSame('EUR', $stored, 'the currency of the last asset is saved too');
         self::assertCount(3, static::getContainer()->get(AssetPriceRepository::class)->getSeries($msft));
         $firstFrom = $provider->requests['MSF.DE'][0];
         self::assertSame((new \DateTimeImmutable('-7 days'))->format('Y-m-d'), $firstFrom->format('Y-m-d'), 'a week before the first snapshot');

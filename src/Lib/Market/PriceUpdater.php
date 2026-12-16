@@ -114,6 +114,7 @@ final class PriceUpdater
         $history = $this->provider->history($asset->getTicker(), $from);
         if ($history['currency'] && $history['currency'] !== $asset->getPriceCurrency()) {
             $asset->setPriceCurrency($history['currency']);
+            $this->entityManager->flush();
         }
 
         return $this->priceRepository->store($asset, $history['closes']);
