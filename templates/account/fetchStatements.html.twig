@@ -12,7 +12,7 @@
             <div class="flex items-center gap-2.5 py-3 px-[18px] border-b border-mm-border text-xs text-mm-muted">
                 <span class="w-[22px] h-[22px] rounded-[5px] border border-mm-border bg-mm-surface-2 flex items-center justify-center font-num text-[9px] text-mm-text uppercase" aria-hidden="true">{{ account.name|slice(0, 2) }}</span>
                 <span>Fetching statements · <strong class="text-mm-text font-medium">{{ account.name }}{% if subAccount.description %} · {{ subAccount.description }}{% endif %}</strong></span>
-                <span class="ml-auto font-num">last {{ days }} days</span>
+                <span class="ml-auto font-num">since {{ from|date('d.m.Y') }}</span>
             </div>
 
             {% if state == 'tan' %}

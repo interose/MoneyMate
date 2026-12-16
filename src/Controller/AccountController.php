@@ -9,6 +9,7 @@ use App\Lib\FinTs\FinTsOperation;
 use App\Lib\FinTs\FinTsSymfonyAdapter;
 use App\Lib\FinTs\TanRequiredException;
 use App\Lib\Transaction\ImportHandler;
+use App\Lib\Transaction\StatementPeriod;
 use Fhp\CurlException;
 use Fhp\Protocol\ServerException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -20,8 +21,6 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/account')]
 class AccountController extends AbstractController
 {
-    private const STATEMENT_DAYS = 90;
-
     /**
      * Rendered into the transaction-list frame: either the TAN box, the import
      * result or an error. After a resolved TAN the poll controller loads this
@@ -33,17 +32,19 @@ class AccountController extends AbstractController
         FinTsSymfonyAdapter $finTsAdapter,
         ImportHandler $importHandler,
         BookingMatcher $bookingMatcher,
+        StatementPeriod $statementPeriod,
         LoggerInterface $logger,
         EntityManagerInterface $entityManager,
     ): Response {
         $account = $subAccount->getAccount();
-        $view = ['subAccount' => $subAccount, 'days' => self::STATEMENT_DAYS];
+        $from = $statementPeriod->getStart($subAccount);
+        $view = ['subAccount' => $subAccount, 'from' => $from];
 
         try {
             $transactions = $finTsAdapter->consumeResult($account, FinTsOperation::StatementsOfAccount)
                 ?? $finTsAdapter->getStatementsOfAccount(
                     $subAccount,
-                    new \DateTime(sprintf('-%d days', self::STATEMENT_DAYS)),
+                    \DateTime::createFromImmutable($from),
                     new \DateTime(),
                 );
         } catch (TanRequiredException $e) {

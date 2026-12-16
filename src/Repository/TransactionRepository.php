@@ -51,6 +51,18 @@ class TransactionRepository extends ServiceEntityRepository
         return $qb->getQuery()->getResult();
     }
 
+    public function findLatestBookingDate(SubAccount $account): ?\DateTimeImmutable
+    {
+        $date = $this->createQueryBuilder('t')
+            ->select('MAX(t.bookingDate)')
+            ->andWhere('t.subAccount = :account')
+            ->setParameter('account', $account)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return null === $date ? null : new \DateTimeImmutable($date);
+    }
+
     /**
      * Transactions booked since the given date, newest first, with category and splits loaded.
      *
