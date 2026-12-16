@@ -4,6 +4,7 @@ namespace App\Tests\Controller;
 
 use App\Config\SubAccountUsage;
 use App\Entity\Account;
+use App\Entity\Setting;
 use App\Entity\SubAccount;
 use App\Lib\Manager\SettingsManager;
 use App\Service\EncryptionService;
@@ -127,30 +128,84 @@ class AccountControllerTest extends AppWebTestCase
         self::assertNull($account->getLogoPath(), 'the mocked network finds no logo');
     }
 
-    public function testWizardStep3AppliesUsageAndMainAccount(): void
+    public function testWizardStep3AddsAllAccountsWithTheirUsage(): void
     {
         $account = $this->data->account('Step3 bank');
         $giro = $this->data->subAccount($account);
         $savings = $this->data->subAccount($account, 'DE57120300001052774148');
-        $unused = $this->data->subAccount($account, 'DE88120300001063221007');
-        // the accounts the bank reported earlier, so the bank is not asked again
-        $this->withSession(['wizard_subaccounts_'.$account->getId() => [$giro->getId(), $savings->getId(), $unused->getId()]]);
+        $unused = $this->data->subAccount($account, 'DE88120300001063221007', SubAccountUsage::UNUSED);
+        $unused->setEnabled(false);
+        $this->em->flush();
+        $main = $this->data->subAccount($this->data->account('Main bank'), 'DE02120300000000202051');
+        $this->data->setMain($main);
+        $this->bankReported($account, $giro, $savings, $unused);
 
         $crawler = $this->client->request('GET', '/settings/account/'.$account->getId().'/step3');
         self::assertSelectorTextContains('main', 'Accounts found at Step3 bank');
+        self::assertSelectorNotExists('main input[type=checkbox]');
+        self::assertSelectorNotExists('input[name=main]');
 
         $form = $crawler->selectButton('Finish')->form();
-        $form['accounts['.$savings->getId().'][usage]']->select('savings');
-        $form['accounts['.$unused->getId().'][import]']->untick();
-        $form['main']->select((string) $giro->getId());
-        $this->client->submit($form);
+        $form['usages['.$savings->getId().']']->select('savings');
+        // a main account sent by hand is ignored
+        $this->client->request('POST', $form->getUri(), $form->getPhpValues() + ['main' => $giro->getId()]);
 
         self::assertResponseRedirects('/settings/account/');
-        [$savings, $unused] = [$this->reload($savings), $this->reload($unused)];
+        [$giro, $savings, $unused] = [$this->reload($giro), $this->reload($savings), $this->reload($unused)];
+        self::assertSame(SubAccountUsage::CHECKING, $giro->getUsage());
         self::assertSame(SubAccountUsage::SAVINGS, $savings->getUsage());
-        self::assertSame(SubAccountUsage::UNUSED, $unused->getUsage());
-        self::assertFalse($unused->isEnabled());
-        self::assertSame($giro->getId(), $this->mainAccountId());
+        self::assertSame(SubAccountUsage::CHECKING, $unused->getUsage());
+        self::assertTrue($unused->isEnabled());
+        self::assertSame($main->getId(), $this->mainAccountId());
+        $this->client->followRedirect();
+        self::assertSelectorTextNotContains('body', 'No main account yet');
+    }
+
+    public function testWizardStep3LeavesTheMainAccountAlone(): void
+    {
+        $account = $this->data->account();
+        $main = $this->data->subAccount($account);
+        $other = $this->data->subAccount($account, 'DE57120300001052774148');
+        $this->data->setMain($main);
+        $this->bankReported($account, $main, $other);
+
+        $crawler = $this->client->request('GET', '/settings/account/'.$account->getId().'/step3');
+        self::assertSelectorNotExists('input[name="usages['.$main->getId().']"]');
+
+        $form = $crawler->selectButton('Finish')->form();
+        $values = $form->getPhpValues();
+        $values['usages'][$main->getId()] = 'savings';
+        $this->client->request('POST', $form->getUri(), $values);
+
+        $main = $this->reload($main);
+        self::assertSame(SubAccountUsage::CHECKING, $main->getUsage());
+        self::assertSame($main->getId(), $this->mainAccountId());
+    }
+
+    public function testWizardStep3WithoutMainAccountOnlyPointsItOut(): void
+    {
+        $setting = $this->em->getRepository(Setting::class)->findOneBy(['name' => SettingsManager::SETTING_MAIN_ACCOUNT]);
+        if ($setting) {
+            $this->em->remove($setting);
+            $this->em->flush();
+        }
+        self::assertNull($this->mainAccountId());
+        $account = $this->data->account();
+        $giro = $this->data->subAccount($account);
+        $this->bankReported($account, $giro);
+
+        $crawler = $this->client->request('GET', '/settings/account/'.$account->getId().'/step3');
+        $this->client->submit($crawler->selectButton('Finish')->form());
+
+        self::assertNull($this->mainAccountId());
+        $this->client->followRedirect();
+        self::assertFlash('No main account yet');
+    }
+
+    /** Puts the accounts into the session as the wizard does, so the bank is not asked. */
+    private function bankReported(Account $account, SubAccount ...$subAccounts): void
+    {
+        $this->withSession(['wizard_subaccounts_'.$account->getId() => array_map(fn (SubAccount $sub) => $sub->getId(), $subAccounts)]);
     }
 
     private function mainAccountId(): ?int

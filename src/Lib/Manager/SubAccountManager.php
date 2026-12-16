@@ -54,22 +54,25 @@ final class SubAccountManager
     }
 
     /**
-     * Applies the choices of wizard step 3.
+     * Applies wizard step 3: every listed account is enabled with the chosen usage. The main account
+     * is left alone, it is only changed on the accounts page.
      *
-     * @param array<int, array{import?: string, usage?: string}> $choices per sub-account id
+     * @param array<int, mixed> $usages SubAccountUsage value per sub-account id
      */
-    public function applySelection(Account $account, array $choices, ?int $mainId): void
+    public function applyUsages(Account $account, array $usages): void
     {
         foreach ($account->getSubAccounts() as $subAccount) {
-            $choice = $choices[$subAccount->getId()] ?? [];
-            $import = isset($choice['import']);
-            $usage = SubAccountUsage::tryFrom($choice['usage'] ?? '') ?? SubAccountUsage::CHECKING;
-
-            $subAccount->setUsage($import ? $usage : SubAccountUsage::UNUSED)->setEnabled($import);
-
-            if ($import && $subAccount->getId() === $mainId && $subAccount->canBeMain()) {
-                $this->setMain($subAccount);
+            if (!isset($usages[$subAccount->getId()]) || $this->isMain($subAccount)) {
+                continue;
             }
+
+            $value = $usages[$subAccount->getId()];
+            $usage = is_string($value) ? SubAccountUsage::tryFrom($value) : null;
+            if (null === $usage || SubAccountUsage::UNUSED === $usage) {
+                $usage = SubAccountUsage::CHECKING;
+            }
+
+            $subAccount->setUsage($usage)->setEnabled(true);
         }
         $this->em->flush();
     }

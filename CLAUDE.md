@@ -71,7 +71,7 @@ All bank communication goes through `FinTsSymfonyAdapter`. Callers never touch `
 ### Accounts
 
 - An `Account` has `SubAccount`s (one per IBAN). `SubAccount::$usage` (`SubAccountUsage`: checking = Girokonto, savings, depot, unused; column `account_usage`) says what is fetched. Exactly one enabled Girokonto is the **main account** (setting `mainAccount`, via `SubAccountManager::setMain()`, read with `SettingsManager::getMainAccount()`). It alone feeds Transactions, Overview, Categories and the rule test: the household queries in `TransactionRepository`/`CategoryRepository` take the main account as parameter. Other Girokonten only serve as a depot's clearing account.
-- Wizard (`SettingsAccountWizardController`): 1 connection + login, 2 TAN mode/medium (loaded from the bank, `account_tan_setup_controller.js`), 3 choose accounts, usage and main. The bank's account list is kept in the session (`wizard_subaccounts_{id}`).
+- Wizard (`SettingsAccountWizardController`): 1 connection + login, 2 TAN mode/medium (loaded from the bank, `account_tan_setup_controller.js`), 3 usage per account (all accounts the bank reports are added; the main account is only set on the accounts page, the wizard never changes it). The bank's account list is kept in the session (`wizard_subaccounts_{id}`).
 - `BankLogoFetcher` (`src/Lib/Bank`) guesses the website from the FinTS host and stores the biggest icon under `public/uploads/bank-logos` (gitignored).
 - A connection can only be removed while it has no imported transactions.
 

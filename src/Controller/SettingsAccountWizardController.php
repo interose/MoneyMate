@@ -10,6 +10,7 @@ use App\Lib\FinTs\FinTsOperation;
 use App\Lib\FinTs\FinTsSymfonyAdapter;
 use App\Lib\FinTs\TanRequiredException;
 use App\Lib\Manager\AccountManager;
+use App\Lib\Manager\SettingsManager;
 use App\Lib\Manager\SubAccountManager;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -18,7 +19,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * Add bank connection: 1 connection + login, 2 TAN, 3 choose accounts.
+ * Add bank connection: 1 connection + login, 2 TAN, 3 usage of the accounts.
  */
 #[Route('/settings/account')]
 class SettingsAccountWizardController extends AbstractController
@@ -71,17 +72,17 @@ class SettingsAccountWizardController extends AbstractController
     }
 
     #[Route('/{id}/step3', name: 'app_settings_account_step3', methods: ['GET', 'POST'])]
-    public function step3(Account $account, Request $request, FinTsSymfonyAdapter $finTsAdapter, SubAccountManager $subAccountManager): Response
+    public function step3(Account $account, Request $request, FinTsSymfonyAdapter $finTsAdapter, SubAccountManager $subAccountManager, SettingsManager $settingsManager): Response
     {
         if ($request->isMethod('POST')) {
             if ($this->isCsrfTokenValid('account-step3-'.$account->getId(), $request->request->getString('_token'))) {
-                $subAccountManager->applySelection(
-                    $account,
-                    $request->request->all('accounts'),
-                    $request->request->has('main') ? $request->request->getInt('main') : null,
-                );
+                $subAccountManager->applyUsages($account, $request->request->all('usages'));
                 $request->getSession()->remove($this->sessionKey($account));
-                $this->addFlash('success', sprintf('%s is set up.', $account->getName()));
+                $message = sprintf('%s is set up.', $account->getName());
+                if (null === $settingsManager->getMainAccount()) {
+                    $message .= ' No main account yet: choose one with "Set as main".';
+                }
+                $this->addFlash('success', $message);
 
                 return $this->redirectToRoute('app_settings_account_index', [], Response::HTTP_SEE_OTHER);
             }
@@ -105,7 +106,7 @@ class SettingsAccountWizardController extends AbstractController
             'account' => $account,
             'subAccounts' => $subAccounts,
             'usages' => SubAccountUsage::cases(),
-            'mainId' => $this->suggestMain($subAccounts, $subAccountManager),
+            'mainId' => $this->findMainId($subAccounts, $subAccountManager),
         ]);
     }
 
@@ -150,7 +151,7 @@ class SettingsAccountWizardController extends AbstractController
         return $account->getSubAccounts()->filter(fn ($sub) => in_array($sub->getId(), $ids, true))->getValues();
     }
 
-    private function suggestMain(array $subAccounts, SubAccountManager $subAccountManager): ?int
+    private function findMainId(array $subAccounts, SubAccountManager $subAccountManager): ?int
     {
         foreach ($subAccounts as $subAccount) {
             if ($subAccountManager->isMain($subAccount)) {

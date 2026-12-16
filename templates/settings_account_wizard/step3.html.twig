@@ -17,45 +17,44 @@
         <twig:Ui:Button class="ml-auto" href="{{ path('app_settings_account_step3', {id: account.id}) }}">Try again</twig:Ui:Button>
     </div>
 {% else %}
-    <form method="post" action="{{ path('app_settings_account_step3', {id: account.id}) }}" data-controller="account-selection">
+    <form method="post" action="{{ path('app_settings_account_step3', {id: account.id}) }}">
         <input type="hidden" name="_token" value="{{ csrf_token('account-step3-' ~ account.id) }}">
         <div class="flex flex-col gap-3.5 py-5 px-6">
             <div class="flex flex-col gap-0.5">
                 <span class="font-semibold">Accounts found at {{ account.name }}</span>
-                <span class="text-xs text-mm-muted">Choose which ones to import and what each one is used for</span>
+                <span class="text-xs text-mm-muted">All accounts are added. Choose what each one is used for.</span>
             </div>
             <div class="border border-mm-border rounded-lg overflow-hidden">
-                <div class="grid grid-cols-[52px_minmax(0,1fr)_350px_130px] items-center h-9 border-b border-mm-border text-[11px] font-semibold uppercase tracking-[.06em] text-mm-muted">
-                    <span class="px-4">Use</span><span class="px-3.5">Account</span><span class="px-3.5">Used as</span><span class="px-3.5">Main</span>
+                <div class="grid grid-cols-[minmax(0,1fr)_350px] items-center h-9 border-b border-mm-border text-[11px] font-semibold uppercase tracking-[.06em] text-mm-muted">
+                    <span class="px-4">Account</span><span class="px-3.5">Used as</span>
                 </div>
                 {% for sub in subAccounts %}
-                    {% set imported = sub.usage.value != 'unused' %}
-                    <div class="grid grid-cols-[52px_minmax(0,1fr)_350px_130px] items-center h-14 border-b border-mm-grid last:border-b-0" data-account-selection-target="row">
-                        <span class="px-4"><input type="checkbox" name="accounts[{{ sub.id }}][import]" value="1" {{ imported ? 'checked' }} aria-label="Import {{ sub.iban }}" class="m-0 w-[15px] h-[15px] accent-[rgb(var(--mm-accent))]" data-action="account-selection#update"></span>
-                        <span class="px-3.5 flex flex-col gap-0.5 min-w-0">
+                    {% set selected = sub.usage.value == 'unused' ? constant('App\\Config\\SubAccountUsage::CHECKING') : sub.usage %}
+                    <div class="grid grid-cols-[minmax(0,1fr)_350px] items-center h-14 border-b border-mm-grid last:border-b-0">
+                        <span class="px-4 flex flex-col gap-0.5 min-w-0">
                             <span class="font-medium truncate">{{ sub.description ?: 'Account ' ~ sub.accountNumber }}</span>
                             <span class="font-num text-[11.5px] text-mm-muted">{{ ui.iban(sub.iban) }}</span>
                         </span>
                         <span class="px-3.5">
-                            <span role="radiogroup" aria-label="Used as" class="inline-flex border border-mm-border rounded-md overflow-hidden">
-                                {% for usage in usages|filter(u => u.value != 'unused') %}
-                                    <label class="cursor-pointer border-r border-mm-border last:border-r-0">
-                                        <input type="radio" class="peer sr-only" name="accounts[{{ sub.id }}][usage]" value="{{ usage.value }}" {{ (imported ? sub.usage : constant('App\\Config\\SubAccountUsage::CHECKING')) == usage ? 'checked' }} data-action="account-selection#update">
-                                        <span class="h-7 px-2.5 flex items-center text-xs text-mm-muted peer-checked:bg-mm-accent/15 peer-checked:text-mm-accent peer-checked:font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-mm-accent/40">{{ usage.label }}</span>
-                                    </label>
-                                {% endfor %}
-                            </span>
+                            {% if mainId == sub.id %}
+                                <span class="text-xs text-mm-muted">{{ sub.usage.label }} · <strong class="font-semibold text-mm-accent">Main account</strong></span>
+                            {% else %}
+                                <span role="radiogroup" aria-label="Used as" class="inline-flex border border-mm-border rounded-md overflow-hidden">
+                                    {% for usage in usages|filter(u => u.value != 'unused') %}
+                                        <label class="cursor-pointer border-r border-mm-border last:border-r-0">
+                                            <input type="radio" class="peer sr-only" name="usages[{{ sub.id }}]" value="{{ usage.value }}" {{ selected == usage ? 'checked' }}>
+                                            <span class="h-7 px-2.5 flex items-center text-xs text-mm-muted peer-checked:bg-mm-accent/15 peer-checked:text-mm-accent peer-checked:font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-mm-accent/40">{{ usage.label }}</span>
+                                        </label>
+                                    {% endfor %}
+                                </span>
+                            {% endif %}
                         </span>
-                        <label class="px-3.5 inline-flex items-center gap-2 text-xs text-mm-muted cursor-pointer">
-                            <input type="radio" name="main" value="{{ sub.id }}" {{ mainId == sub.id or (mainId is null and loop.first and imported) ? 'checked' }} class="m-0 accent-[rgb(var(--mm-accent))]" data-account-selection-target="main">
-                            Main account
-                        </label>
                     </div>
                 {% endfor %}
             </div>
             <div class="flex flex-col gap-1 text-xs text-mm-muted leading-normal">
-                <span><strong class="text-mm-text font-medium">Girokonto</strong> — transactions are fetched and categorized. The <strong class="text-mm-text font-medium">main</strong> Girokonto feeds Transactions and Overview (only one per app).</span>
-                <span><strong class="text-mm-text font-medium">Depot</strong> — holdings are stored; the depot view comes later. <strong class="text-mm-text font-medium">Savings</strong> — balance only.</span>
+                <span><strong class="text-mm-text font-medium">Girokonto</strong> — can be the main account, which feeds Transactions and Overview, or the clearing account of a depot. The main account is set on the Accounts page.</span>
+                <span><strong class="text-mm-text font-medium">Depot</strong> — holdings are fetched and shown on the Depot page. <strong class="text-mm-text font-medium">Savings</strong> — balance only.</span>
             </div>
         </div>
         {{ include('settings_account_wizard/_footer.html.twig', {back_url: path('app_settings_account_step2', {id: account.id}), next_label: 'Finish'}) }}
