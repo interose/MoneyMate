@@ -40,6 +40,18 @@ class TransactionControllerTest extends AppWebTestCase
         self::assertSelectorTextContains('table.mm-grid', 'No transactions match');
     }
 
+    public function testFetchButtonShowsTheProgressBox(): void
+    {
+        $this->data->setMain($this->data->subAccount($this->data->account('Giro bank')));
+
+        $crawler = $this->client->request('GET', '/transaction');
+
+        self::assertSelectorExists('[data-controller="fetch-progress"][data-fetch-progress-frame-value="transaction-list"] a[data-action="fetch-progress#start"]');
+        $box = $crawler->filter('template[data-fetch-progress-target="card"]')->html();
+        self::assertStringContainsString('Talking to the bank', $box);
+        self::assertStringContainsString('Giro bank', $box);
+    }
+
     public function testUnknownSortDirectionIsIgnored(): void
     {
         $this->data->setMain($this->data->subAccount($this->data->account()));

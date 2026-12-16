@@ -68,47 +68,25 @@
 {% if depot %}
     {# Shown in the frame right after the click, until the bank answers #}
     {% set clearing = depot.clearingAccount %}
+    {% set fetch_heading %}<span>Fetching depot · <strong class="text-mm-text font-medium">{{ depot.account.name }}{% if depot.description %} · {{ depot.description }}{% endif %}</strong></span>{% endset %}
     <template data-fetch-progress-target="card">
-        <div class="flex justify-center items-start pt-[72px] pb-10 px-5">
-            <section class="w-[600px] max-w-full bg-mm-bg border border-mm-border rounded-xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,.25)]" role="status" aria-live="polite">
-                <div class="flex items-center gap-2.5 py-3 px-[18px] border-b border-mm-border text-xs text-mm-muted">
-                    <span>Fetching depot · <strong class="text-mm-text font-medium">{{ depot.account.name }}{% if depot.description %} · {{ depot.description }}{% endif %}</strong></span>
-                </div>
-                <div class="flex gap-[18px] p-6">
-                    <div class="w-12 h-12 shrink-0 rounded-xl bg-mm-accent/15 text-mm-accent flex items-center justify-center">
-                        <svg class="w-6 h-6 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9"/></svg>
-                    </div>
-                    <div class="flex-1 min-w-0 flex flex-col gap-2">
-                        <h2 class="text-base font-semibold">Talking to the bank …</h2>
-                        <ol class="flex flex-col gap-1 text-[12.5px] text-mm-muted">
-                            <li>1. Depot listing from {{ depot.account.name }}</li>
-                            {% if clearing and clearing.id != (get_main_account_id() ?? 0) %}
-                                <li>2. Bookings of the clearing account {{ clearing.account.name }} · {{ clearing.description ?: clearing.iban }}</li>
-                                <li>3. Recognizing buys, sells and dividends</li>
-                            {% else %}
-                                <li>2. Recognizing buys, sells and dividends</li>
-                            {% endif %}
-                        </ol>
-                        <p class="text-[12px] text-mm-muted">This usually takes a few seconds. If the bank asks for a confirmation, it shows up here.</p>
-                    </div>
-                </div>
-            </section>
-        </div>
+        <twig:Ui:FetchProgress title="Talking to the bank …" :heading="fetch_heading">
+            <ol class="flex flex-col gap-1">
+                <li>1. Depot listing from {{ depot.account.name }}</li>
+                {% if clearing and clearing.id != (get_main_account_id() ?? 0) %}
+                    <li>2. Bookings of the clearing account {{ clearing.account.name }} · {{ clearing.description ?: clearing.iban }}</li>
+                    <li>3. Recognizing buys, sells and dividends</li>
+                {% else %}
+                    <li>2. Recognizing buys, sells and dividends</li>
+                {% endif %}
+            </ol>
+            <p class="text-[12px]">This usually takes a few seconds. If the bank asks for a confirmation, it shows up here.</p>
+        </twig:Ui:FetchProgress>
     </template>
     <template data-fetch-progress-target="card" data-card="prices">
-        <div class="flex justify-center items-start pt-[72px] pb-10 px-5">
-            <section class="w-[600px] max-w-full bg-mm-bg border border-mm-border rounded-xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,.25)]" role="status" aria-live="polite">
-                <div class="flex gap-[18px] p-6">
-                    <div class="w-12 h-12 shrink-0 rounded-xl bg-mm-accent/15 text-mm-accent flex items-center justify-center">
-                        <svg class="w-6 h-6 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9"/></svg>
-                    </div>
-                    <div class="flex-1 min-w-0 flex flex-col gap-2">
-                        <h2 class="text-base font-semibold">Updating prices …</h2>
-                        <p class="text-[12.5px] text-mm-muted">Daily closes from Yahoo Finance for every position and the MSCI World benchmark. The first time loads the whole history and can take a minute.</p>
-                    </div>
-                </div>
-            </section>
-        </div>
+        <twig:Ui:FetchProgress title="Updating prices …">
+            <p>Daily closes from Yahoo Finance for every position and the MSCI World benchmark. The first time loads the whole history and can take a minute.</p>
+        </twig:Ui:FetchProgress>
     </template>
 {% endif %}
 

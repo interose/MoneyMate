@@ -163,7 +163,8 @@ thead { position: sticky; top: 0; z-index: 20; }
 
 /* Thin progress bar while the transaction frame loads (e.g. fetching statements) */
 .mm-grid-wrap { position: relative; }
-.mm-grid-wrap:has(> turbo-frame[busy])::before {
+/* no bar while the fetch box (Ui:FetchProgress) is shown */
+.mm-grid-wrap:has(> turbo-frame[busy]):not(:has([data-fetch-progress-box]))::before {
     content: ''; position: sticky; top: 0; left: 0; z-index: 30; display: block; height: 2px; margin-bottom: -2px;
     background: linear-gradient(90deg, transparent, rgb(var(--mm-accent)), transparent);
     background-size: 40% 100%; background-repeat: no-repeat;

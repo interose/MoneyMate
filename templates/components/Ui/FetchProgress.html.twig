@@ -1,0 +1,18 @@
+{# Box shown in a turbo-frame while a fetch runs (template target of fetch_progress_controller.js). `heading` = optional bar on top, content = text below the title #}
+{% props title, heading = null %}
+<div class="flex justify-center items-start pt-[72px] pb-10 px-5" data-fetch-progress-box>
+    <section class="w-[600px] max-w-full bg-mm-bg border border-mm-border rounded-xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,.25)]" role="status" aria-live="polite">
+        {% if heading %}
+            <div class="flex items-center gap-2.5 py-3 px-[18px] border-b border-mm-border text-xs text-mm-muted">{{ heading }}</div>
+        {% endif %}
+        <div class="flex gap-[18px] p-6">
+            <div class="w-12 h-12 shrink-0 rounded-xl bg-mm-accent/15 text-mm-accent flex items-center justify-center">
+                <svg class="w-6 h-6 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9"/></svg>
+            </div>
+            <div class="flex-1 min-w-0 flex flex-col gap-2 text-[12.5px] text-mm-muted">
+                <h2 class="text-base font-semibold text-mm-text">{{ title }}</h2>
+                {% block content %}{% endblock %}
+            </div>
+        </div>
+    </section>
+</div>

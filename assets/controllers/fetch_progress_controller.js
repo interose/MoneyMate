@@ -1,12 +1,12 @@
 import { Controller } from '@hotwired/stimulus';
 
 /*
- * Immediate feedback for a bank fetch that loads into a turbo-frame (Depot "Fetch holdings"):
+ * Immediate feedback for a bank fetch that loads into a turbo-frame (Depot "Fetch holdings", Transactions "Fetch statements"):
  * the clicked button turns into a disabled "Fetching…" with a spinner and the frame shows the
  * progress card from the template target until the bank answers (TAN box, error or redirect).
  *
  * Wrap the area: data-controller="fetch-progress" data-fetch-progress-frame-value="depot-content",
- * buttons: data-action="fetch-progress#start", plus <template data-fetch-progress-target="card">.
+ * buttons: data-action="fetch-progress#start", plus <template data-fetch-progress-target="card"> with a Ui:FetchProgress.
  * Several cards: name them (data-card="prices") and pick one per button (data-fetch-progress-card-param="prices").
  */
 export default class extends Controller {

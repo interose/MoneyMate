@@ -319,6 +319,14 @@
         </div>
     </section>
 
+    {# Fetch progress #}
+    <section>
+        {{ _self.section('Abruf läuft', 'Ui:FetchProgress erscheint im turbo-frame, solange Bank oder Kursdienst antworten (fetch_progress_controller.js).') }}
+        <twig:Ui:FetchProgress title="Talking to the bank …" heading="Fetching statements · DKB">
+            <p>This usually takes a few seconds.</p>
+        </twig:Ui:FetchProgress>
+    </section>
+
     {# Modal panel #}
     <section>
         {{ _self.section('Dialog', 'Ui:ModalPanel ist der Inhalt des globalen Dialogs (turbo-frame mdl). Zweispaltig wie im Regel-Dialog: Eingaben links, Live-Vorschau rechts.') }}
