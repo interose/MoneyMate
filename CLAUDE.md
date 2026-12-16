@@ -93,7 +93,7 @@ Flow:
 - Prices: `PriceProvider` interface, `YahooPriceProvider` (unofficial API: plain requests, 0.4 s apart, one retry, cookie+crumb only as last resort, 429 → `PriceProviderException` code 429 and the run stops), `PriceUpdater` (ticker lookup once by ISIN, history from a week before the first activity, then only missing days; benchmark `IE00B4L5Y983` from the oldest booking). Tickers can be set by hand on the position page (Edit). Benchmark comparison = the same bookings bought/sold in the benchmark.
 - Bookings page `/depot/{id}/bookings` (`DepotBookingController`, `DepotBookingManager`): add, edit, ignore/restore.
 
-- PDF import: `bin/console app:depot:import-pdf <dir> [--depot=<id>] [--dry-run] [--all]` (`IngPdfImporter`, `smalot/pdfparser`) reads ING Abrechnungen (buy, sell, dividend) as manual bookings with quantities, for the time before the fetched statements. It skips PDFs whose booking already exists (same asset, type and amount within 5 days). `BookingMatcher` does not look for manual bookings, so fetch and recognize first, import PDFs afterwards.
+- PDF import: `bin/console app:depot:import-pdf <dir> [--depot=<id>] [--dry-run] [--all]` (`IngPdfImporter`, `smalot/pdfparser`) reads ING Abrechnungen (buy, sell, dividend) as manual bookings with quantities, for the time before the fetched statements. It skips PDFs whose booking already exists (same asset, type and amount within 7 days). `BookingMatcher` does not look for manual bookings, so fetch and recognize first, import PDFs afterwards.
 
 Open points: TTWROR (needs quantities per day).
 

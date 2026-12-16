@@ -58,7 +58,7 @@ class IngPdfImporterTest extends AppWebTestCase
         $depot = $this->data->subAccount($this->data->account(), usage: SubAccountUsage::DEPOT);
         $this->pdf('1_Abrechnung_Kauf_a.pdf', $this->order('Kauf', '1001.01', '1.234,56'));
         $this->pdf('2_Abrechnung_Kauf_b.pdf', $this->order('Kauf', '1002.01', '50,00'));
-        $this->pdf('3_Abrechnung_Kauf_storno.pdf', "Storno der Ordernummer 1002.01\nWertpapierabrechnung Kauf");
+        $this->pdf('3_Abrechnung_Kauf_storno.pdf', "Storno\u{00A0}der\u{00A0}Ordernummer\u{00A0}1002.01\n".$this->order('Kauf', '1004.01', '50,00'));
         $this->pdf('4_Abrechnung_Verkauf_c.pdf', $this->order('Verkauf', '1003.01', '99,10'));
         $this->pdf('Kontoauszug.pdf', 'Kontoauszug');
 

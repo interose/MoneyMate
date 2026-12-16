@@ -20,7 +20,7 @@ use Smalot\PdfParser\Parser;
  */
 final class IngPdfImporter
 {
-    private const DUPLICATE_DAYS = 5;
+    private const DUPLICATE_DAYS = 7;
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
@@ -40,7 +40,7 @@ final class IngPdfImporter
         $cancelled = [];
         foreach ($files as $file) {
             try {
-                $text = $parser->parseFile($file)->getText();
+                $text = self::normalize($parser->parseFile($file)->getText());
             } catch (\Throwable $e) {
                 $parsed[] = ['file' => $file, 'status' => 'error: '.$e->getMessage(), 'booking' => null];
                 continue;
@@ -105,8 +105,7 @@ final class IngPdfImporter
      */
     public static function parse(string $text): array|string
     {
-        // the older layout separates words with non-breaking spaces
-        $text = str_replace("\u{00A0}", ' ', $text);
+        $text = self::normalize($text);
         if (preg_match('/^Vorabpauschale\s*$/m', $text)) {
             return 'skipped: Vorabpauschale';
         }
@@ -144,6 +143,12 @@ final class IngPdfImporter
             'quantity' => AssetTransactionType::DIVIDEND !== $type && '' !== $quantity ? number_format((float) self::decimal($quantity), 6, '.', '') : null,
             'amount' => (int) round((float) self::decimal($amount[1]) * 100),
         ];
+    }
+
+    /** The older layout separates words with non-breaking spaces. */
+    private static function normalize(string $text): string
+    {
+        return str_replace("\u{00A0}", ' ', $text);
     }
 
     private function exists(SubAccount $depot, int $assetId, array $b): bool
