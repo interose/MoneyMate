@@ -32,7 +32,9 @@ final class AssetResolver
     public function resolve(string $isin, ?string $name = null): Asset
     {
         $isin = strtoupper(trim($isin));
-        $asset = $this->created[$isin] ?? $this->assetRepository->findOneBy(['isin' => $isin]);
+        $created = $this->created[$isin] ?? null;
+        // forget it when the entity manager was cleared meanwhile (dry run of the PDF import)
+        $asset = $created && $this->entityManager->contains($created) ? $created : $this->assetRepository->findOneBy(['isin' => $isin]);
         if ($asset) {
             return $asset;
         }
