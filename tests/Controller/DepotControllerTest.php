@@ -59,8 +59,8 @@ class DepotControllerTest extends AppWebTestCase
         self::assertStringContainsString('Kaufen', $rows->eq(1)->text());
         self::assertSelectorTextContains('main', '25.660,45 €');
         self::assertSelectorTextContains('main', '1 without acquisition price');
-        self::assertSelectorExists('[data-controller="depot-chart"]');
-        self::assertStringNotContainsString('Weight', $crawler->filter('table.mm-table thead')->text(), 'the weight is only in Allocation');
+        self::assertStringContainsString('84,1 %', $rows->eq(0)->text(), 'weight');
+        self::assertSelectorNotExists('[data-controller="depot-chart"]', 'the value chart is gone');
         self::assertStringContainsString('84,1 %', $crawler->filter('[data-panel="positions"] li')->eq(0)->text());
         self::assertStringContainsString('ETF', $crawler->filter('[data-panel="type"] li')->eq(0)->text());
     }
@@ -80,11 +80,53 @@ class DepotControllerTest extends AppWebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('main', 'Net invested');
         self::assertSelectorTextContains('main', '2.205,00 €');
-        self::assertSelectorTextContains('#bookings-h + span', 'the main account');
         $bookings = $crawler->filter('section[aria-labelledby="bookings-h"]')->text();
         self::assertStringContainsString('+6,41 €', $bookings);
         self::assertStringContainsString('−2.205,00 €', $bookings);
-        self::assertStringContainsString('9 pcs', $bookings);
+        self::assertStringContainsString('the main account', $bookings);
+        self::assertStringNotContainsString('pcs', $bookings, 'pieces are only on the bookings page');
+        self::assertStringNotContainsString('Wertpapierkauf', $bookings, 'so is the bank booking');
+        self::assertStringContainsString('6,41 €', $crawler->filter('table.mm-table tbody tr')->text(), 'dividend per year of the position');
+    }
+
+    public function testPositionsAreSortable(): void
+    {
+        $depot = $this->depot();
+        $giro = $this->data->subAccount($this->data->account('Giro bank'), 'DE11120300000000000077');
+        $this->data->setMain($giro);
+        static::getContainer()->get(HoldingImporter::class)->import([
+            TestData::holding('US5949181045', '870747', 'Microsoft', 10, 450.00, 400.00), // value 4.500, gain +500
+            TestData::holding('DE0008404005', '840400', 'Allianz', 10, 300.00, 320.00), // value 3.000, gain −200
+            TestData::holding('IE00BK5BQT80', 'A2PKXG', 'Vanguard FTSE All-World UCITS ETF', 50, 120.00, null, value: 6000.00), // no gain
+        ], $depot);
+        $this->data->transaction($giro, 'Dividende', 1540, date: new \DateTime('-2 months'), creditDebit: 'credit', description: 'Dividende DE0008404005');
+        $this->data->transaction($giro, 'Dividende', 641, date: new \DateTime('-2 months'), creditDebit: 'credit', description: 'Dividende US5949181045');
+        static::getContainer()->get(BookingMatcher::class)->match($depot);
+
+        $byValue = ['Vanguard', 'Microsoft', 'Allianz'];
+        foreach ([
+            '' => $byValue,
+            '&sort=value&dir=asc' => ['Allianz', 'Microsoft', 'Vanguard'],
+            '&sort=gain&dir=asc' => ['Allianz', 'Microsoft', 'Vanguard'],
+            '&sort=gain&dir=desc' => ['Microsoft', 'Allianz', 'Vanguard'],
+            '&sort=dividend&dir=desc' => ['Allianz', 'Microsoft', 'Vanguard'],
+            '&sort=dividend&dir=asc' => ['Microsoft', 'Allianz', 'Vanguard'],
+            '&sort=name&dir=asc' => ['Allianz', 'Microsoft', 'Vanguard'],
+            '&sort=irr&dir=asc' => $byValue, // nobody has one: stays by value
+            '&sort=password&dir=asc' => $byValue,
+            '&sort=value&dir=sideways' => $byValue,
+        ] as $query => $expected) {
+            $crawler = $this->client->request('GET', '/depot/?account='.$depot->getId().$query);
+            self::assertResponseIsSuccessful();
+            self::assertSame($expected, $crawler->filter('table.mm-table tbody a[href*="/position/"]')->each(static fn ($a) => explode(' ', $a->text())[0]), $query);
+        }
+
+        $crawler = $this->client->request('GET', '/depot/?account='.$depot->getId().'&sort=gain&dir=asc');
+        $active = $crawler->filter('table.mm-table th[aria-sort="ascending"]');
+        self::assertCount(1, $active);
+        self::assertStringContainsString('Gain', $active->text());
+        self::assertSame('/depot/?account='.$depot->getId().'&sort=gain&dir=desc', $active->filter('a')->attr('href'), 'keeps the depot, turns the direction');
+        self::assertStringContainsString('Vanguard', $crawler->filter('[data-panel="positions"] li')->eq(0)->text(), 'the allocation stays by value');
     }
 
     public function testDepotSettingsOfferTheClearingAccount(): void

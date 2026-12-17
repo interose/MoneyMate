@@ -28,6 +28,17 @@ use App\Repository\SubAccountRepository;
  */
 final class DepotManager
 {
+    /** Sortable columns of the positions table => key of the position row (weight follows the value) */
+    public const POSITION_SORTS = [
+        'name' => 'name',
+        'weight' => 'value',
+        'value' => 'value',
+        'gain' => 'gain',
+        'irr' => 'irr',
+        'dividend' => 'dividend',
+        'champion' => 'recommendation',
+    ];
+
     public function __construct(
         private readonly SubAccountRepository $subAccountRepository,
         private readonly HoldingSnapshotRepository $snapshotRepository,
@@ -46,7 +57,11 @@ final class DepotManager
         return $this->subAccountRepository->findBy(['usage' => SubAccountUsage::DEPOT, 'enabled' => true], ['id' => 'ASC']);
     }
 
-    public function build(SubAccount $depot): array
+    /**
+     * @param string $sort key of POSITION_SORTS; only orders "sortedPositions", "positions" stays by value
+     * @param string $dir  asc | desc
+     */
+    public function build(SubAccount $depot, string $sort = 'value', string $dir = 'desc'): array
     {
         $date = $this->snapshotRepository->findLatestDate($depot);
         $snapshots = $date ? $this->snapshotRepository->findForDay($depot, $date) : [];
@@ -58,9 +73,20 @@ final class DepotManager
         foreach ($bookings as $booking) {
             $byAsset[$booking->getAsset()->getId()][] = $booking;
         }
+        $forecast = $this->dividendForecast($bookings, array_map(static fn (HoldingSnapshot $s): int => $s->getAsset()->getId(), $snapshots));
+        $dividends = [];
+        foreach ($forecast['upcoming'] as $item) {
+            $assetId = $item['asset']->getId();
+            $dividends[$assetId] = ($dividends[$assetId] ?? 0) + $item['amount'];
+        }
         $positions = array_map(fn (HoldingSnapshot $s): array => $this->position($s, $total, $champions)
+            + ['dividend' => $dividends[$s->getAsset()->getId()] ?? null]
             + $this->returns($byAsset[$s->getAsset()->getId()] ?? [], $s->getValue(), $this->cost($s)), $snapshots);
         usort($positions, static fn (array $a, array $b): int => $b['value'] <=> $a['value']);
+        // place by value: the colour of a position in the allocation ring and in the table
+        foreach ($positions as $rank => $position) {
+            $positions[$rank]['rank'] = $rank;
+        }
 
         $withCost = array_filter($positions, static fn (array $p): bool => null !== $p['cost']);
         $cost = array_sum(array_column($withCost, 'cost'));
@@ -73,6 +99,7 @@ final class DepotManager
             'date' => $date,
             'fetchedAt' => $snapshots ? max(array_map(static fn (HoldingSnapshot $s) => $s->getFetchedAt(), $snapshots)) : null,
             'positions' => $positions,
+            'sortedPositions' => $this->sortPositions($positions, $sort, $dir),
             'value' => $total,
             'cost' => $withCost ? $cost : null,
             'gain' => $withCost ? $gain : null,
@@ -80,13 +107,32 @@ final class DepotManager
             'missingCost' => count($positions) - count($withCost),
             'previousDate' => count($history) > 1 ? new \DateTimeImmutable(array_key_first($previous)) : null,
             'change' => count($history) > 1 ? $total - reset($previous) : null,
-            'history' => array_map(static fn (string $day, int $value): array => ['date' => $day, 'value' => $value], array_keys($history), $history),
             'allocation' => $this->allocationByType($positions, $total),
             'bookings' => $this->bookings($depot),
             'returns' => $returns = $this->returns($bookings, $total, $withCost ? $cost : null),
             'benchmark' => $returns['complete'] ? $this->benchmark($bookings, $total) : null,
-            'forecast' => $this->dividendForecast($bookings, array_map(static fn (HoldingSnapshot $s): int => $s->getAsset()->getId(), $snapshots)),
+            'forecast' => $forecast,
         ];
+    }
+
+    /**
+     * Rows without a value for the column come last in both directions; ties keep the order by value.
+     *
+     * @param list<array<string, mixed>> $positions ordered by value, largest first
+     */
+    private function sortPositions(array $positions, string $sort, string $dir): array
+    {
+        $key = self::POSITION_SORTS[$sort] ?? 'value';
+        usort($positions, static function (array $a, array $b) use ($key, $dir): int {
+            if (null === $a[$key] || null === $b[$key]) {
+                return (null === $a[$key]) <=> (null === $b[$key]);
+            }
+            $order = is_string($a[$key]) ? strcasecmp($a[$key], $b[$key]) : $a[$key] <=> $b[$key];
+
+            return 'asc' === $dir ? $order : -$order;
+        });
+
+        return $positions;
     }
 
     /**
@@ -385,19 +431,18 @@ final class DepotManager
         $asset = $snapshot->getAsset();
         $value = $snapshot->getValue();
         $cost = $this->cost($snapshot);
+        $champion = $champions[$asset->getWkn()] ?? null;
 
         return [
             'asset' => $asset,
+            'name' => $asset->getName(),
             'quantity' => $snapshot->getQuantity(),
-            'price' => $snapshot->getPrice(),
-            'acquisitionPrice' => $snapshot->getAcquisitionPrice(),
-            'currency' => $snapshot->getCurrency(),
             'value' => $value,
             'cost' => $cost,
             'gain' => null !== $cost ? $value - $cost : null,
             'gainPercent' => $cost ? ($value - $cost) / $cost * 100 : null,
             'weight' => $total > 0 ? $value / $total * 100 : 0.0,
-            'champion' => $champions[$asset->getWkn()] ?? null,
+            'recommendation' => $champion?->getComment() ?: null,
         ];
     }
 

@@ -2,7 +2,7 @@ import { Controller } from '@hotwired/stimulus';
 import Highcharts from 'highcharts';
 
 /*
- * Value or price over time (Depot and position pages). Line in the accent colour with a soft area,
+ * Value or price over time (position page). Line in the accent colour with a soft area,
  * text and grid from the Graphite tokens; redrawn when the theme changes.
  * Optional: markers (buys/sells as points), line (e.g. Ø cost as a dashed level), unit (default €).
  */

@@ -26,6 +26,17 @@
 </ul>
 {% endmacro %}
 
+{# Sortable column head of the positions; options: num, title, first (direction of the first click, default desc) #}
+{% macro sortHead(sort, depot, key, label, options = {}) %}
+    {% set active = sort.key == key %}
+    {% set next = active ? (sort.dir == 'asc' ? 'desc' : 'asc') : (options.first ?? 'desc') %}
+    <th class="{{ (options.num ?? false) ? 'num' }}" aria-sort="{{ active ? (sort.dir == 'asc' ? 'ascending' : 'descending') : 'none' }}"{% if options.title is defined %} title="{{ options.title }}"{% endif %}>
+        <a href="{{ path('app_depot_index', {account: depot.id, sort: key, dir: next}) }}" class="inline-flex items-center gap-1 hover:text-mm-text {{ active ? 'text-mm-text' }}">
+            {{ label }}<span class="text-[10px] {{ active ? '' : 'opacity-35' }}" aria-hidden="true">{{ active ? (sort.dir == 'asc' ? '↑' : '↓') : '↕' }}</span>
+        </a>
+    </th>
+{% endmacro %}
+
 {% block body %}
 {% import _self as f %}
 {% set rec_styles = {
@@ -101,7 +112,7 @@
         </twig:Ui:EmptyState>
     {% elseif data.date is null %}
         <twig:Ui:EmptyState class="flex-1 justify-center" title="No holdings fetched yet"
-            text="Fetch the depot listing from {{ depot.account.name }}. Every fetch is stored as that day's snapshot, so the value history starts today.">
+            text="Fetch the depot listing from {{ depot.account.name }}. Every fetch is stored as that day's snapshot.">
             <twig:block name="actions">
                 <twig:Ui:Button href="{{ path('app_depot_fetch', {id: depot.id}) }}" data-action="fetch-progress#start">Fetch holdings</twig:Ui:Button>
             </twig:block>
@@ -125,22 +136,7 @@
                 title="Money-weighted return from the bookings and today's value" />
         </div>
 
-        <div class="grid grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] gap-3">
-            <section aria-labelledby="value-h" class="flex flex-col gap-3 p-4 rounded-lg border border-mm-border bg-mm-surface">
-                <div class="flex items-center gap-4">
-                    <h2 id="value-h" class="text-[13.5px] font-semibold">Depot value</h2>
-                    <span class="ml-auto text-xs text-mm-muted">one point per fetch day · since {{ (data.history|first).date|date('d.m.Y') }}</span>
-                </div>
-                {% if data.history|length > 1 %}
-                    <div class="h-[230px]" data-controller="depot-chart"
-                         data-depot-chart-points-value="{{ data.history|map(p => {date: p.date, value: p.value / 100})|json_encode }}"></div>
-                {% else %}
-                    <p class="h-[230px] flex items-center justify-center text-[12.5px] text-mm-muted text-center px-8">
-                        The chart starts with the second fetch day. Older history needs the buy bookings or market data (next phases).
-                    </p>
-                {% endif %}
-            </section>
-
+        <div class="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3">
             {% set views = {
                 positions: {label: 'Positions', slices: data.positions|map((p, i) => {label: p.asset.name, weight: p.weight, color: palette[i % 12]})},
                 type: {label: 'Asset class', slices: data.allocation|map((a, i) => {label: a.label, weight: a.weight, color: palette[i % 12]})},
@@ -155,77 +151,10 @@
                     </div>
                 </div>
                 {% for key, view in views %}
-                    <div data-tabs-target="panel" data-panel="{{ key }}" class="h-[222px] flex items-center gap-[18px] [&[hidden]]:hidden"{{ loop.first ? '' : ' hidden' }}>
+                    <div data-tabs-target="panel" data-panel="{{ key }}" class="h-[300px] flex items-center gap-[18px] [&[hidden]]:hidden"{{ loop.first ? '' : ' hidden' }}>
                         {{ f.ring(view.slices, 'Allocation by ' ~ view.label|lower) }}
                     </div>
                 {% endfor %}
-            </section>
-        </div>
-
-        <div class="grid min-[1360px]:grid-cols-[minmax(0,2.25fr)_minmax(0,1fr)] gap-3 items-start">
-            <section aria-labelledby="pos-h" class="flex flex-col max-h-[520px] overflow-hidden rounded-lg border border-mm-border bg-mm-surface min-w-0">
-                <div class="flex items-center gap-3 h-10 shrink-0 px-3.5 border-b border-mm-border">
-                    <h2 id="pos-h" class="text-[13.5px] font-semibold">Positions</h2>
-                    <span class="ml-auto truncate text-xs text-mm-muted">sorted by value · Champion = Börsenverlag recommendation</span>
-                </div>
-                <div class="min-h-0 overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgb(var(--mm-border-strong))_transparent]" tabindex="0" role="region" aria-labelledby="pos-h">
-                    <table class="mm-table table-fixed">
-                        <colgroup>
-                            <col><col class="w-[124px]"><col class="w-[116px]"><col class="w-[126px]"><col class="w-[84px]"><col class="w-[112px]">
-                        </colgroup>
-                        <thead>
-                            <tr>
-                                <th>Position</th>
-                                <th class="num" title="Per piece: the bank's price at the last fetch, below your average purchase price">Price / Ø cost</th>
-                                <th class="num">Value</th>
-                                <th class="num">Gain</th>
-                                <th class="num" title="Return per year (IRR) from the bookings">p.a.</th>
-                                <th>Champion</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for p in data.positions %}
-                                {% set s = p.asset %}
-                                <tr>
-                                    <td class="h-12">
-                                        <div class="flex flex-col gap-0.5 min-w-0">
-                                            <a href="{{ path('app_depot_position', {id: depot.id, isin: s.isin}) }}" data-turbo-frame="_top" class="font-medium truncate hover:underline" title="{{ s.name }} · {{ s.isin }}">{{ s.name }}</a>
-                                            <span class="font-num text-[11px] text-mm-muted truncate">{{ s.wkn ?: s.isin }} · {{ p.quantity|decimal }} pcs · {{ s.type.label }}</span>
-                                        </div>
-                                    </td>
-                                    <td class="num">
-                                        <span class="flex flex-col gap-0.5">
-                                            <span>{{ p.price|decimal(2) }}{% if p.currency and p.currency != 'EUR' %} {{ p.currency }}{% endif %}</span>
-                                            <span class="text-[11px] text-mm-muted">Ø {{ p.acquisitionPrice|decimal(2) }}</span>
-                                        </span>
-                                    </td>
-                                    <td class="num">{{ p.value|money }}</td>
-                                    <td class="num">
-                                        {% if p.gain is null %}
-                                            <span class="text-mm-muted">—</span>
-                                        {% else %}
-                                            <span class="flex flex-col gap-0.5 {{ p.gain >= 0 ? 'text-mm-income' : 'text-mm-danger' }}">
-                                                <span>{{ p.gain|money(true) }}</span>
-                                                <span class="text-[11px]">{{ f.pct(p.gainPercent, true) }}</span>
-                                            </span>
-                                        {% endif %}
-                                    </td>
-                                    <td class="num" title="{{ p.irr is null ? f.irrReason(p.irrReason) }}">
-                                        {% if p.irr is null %}<span class="text-mm-muted">—</span>{% else %}<span class="{{ p.irr >= 0 ? 'text-mm-income' : 'text-mm-danger' }}">{{ f.pct(p.irr, true) }}</span>{% endif %}
-                                    </td>
-                                    <td>
-                                        {% if p.champion and p.champion.comment %}
-                                            <a href="{{ path('app_stock_index', {query: s.wkn}) }}" data-turbo-frame="_top"
-                                               class="inline-flex items-center h-5 px-1.5 rounded text-[11.5px] font-medium whitespace-nowrap {{ rec_styles[p.champion.comment] ?? 'bg-mm-surface-2 text-mm-text' }}">{{ p.champion.comment }}</a>
-                                        {% else %}
-                                            <span class="text-mm-muted">—</span>
-                                        {% endif %}
-                                    </td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
             </section>
 
             {% set fc = data.forecast %}
@@ -260,36 +189,105 @@
             </section>
         </div>
 
-        {% set type_tones = {buy: 'info', sell: 'warning', dividend: 'success'} %}
-        <section aria-labelledby="bookings-h" class="shrink-0 rounded-lg border border-mm-border bg-mm-surface overflow-hidden min-w-0">
-            <div class="flex items-center gap-3 pt-3 pb-2.5 px-4">
-                <h2 id="bookings-h" class="text-[13.5px] font-semibold">Bookings</h2>
-                <span class="text-xs text-mm-muted">
-                    recognized by ISIN or WKN in
-                    {% if b.clearingAccount %}{{ b.clearingAccount.account.name }} · {{ b.clearingAccount.description ?: b.clearingAccount.iban }}{% else %}the main account{% endif %}
-                </span>
-                <a href="{{ path('app_settings_account_index') }}" data-turbo-frame="_top" class="ml-auto text-xs text-mm-muted hover:text-mm-text">Clearing account</a>
-                <a href="{{ path('app_depot_bookings', {id: depot.id}) }}" data-turbo-frame="_top" class="text-xs text-mm-accent hover:underline">All bookings →</a>
-            </div>
-            {% for st in b.latest %}
-                {% set incoming = st.type.value != 'buy' %}
-                <div class="grid grid-cols-[84px_84px_minmax(0,1.4fr)_76px_minmax(0,1fr)_100px] items-center gap-2 h-10 px-4 border-t border-mm-grid text-[12.5px]">
-                    <span class="font-num text-[11.5px] text-mm-muted">{{ st.date|date('d.m.Y') }}</span>
-                    <span><twig:Ui:Badge tone="{{ type_tones[st.type.value] }}">{{ st.type.label }}</twig:Ui:Badge></span>
-                    <span class="font-medium truncate">{{ st.asset.name }}</span>
-                    <span class="text-right font-num text-xs">{{ st.quantity ? st.quantity|decimal ~ ' pcs' : '' }}</span>
-                    <span class="truncate text-mm-muted" title="{{ st.transaction ? st.transaction.descriptionRaw }}">{{ st.transaction ? st.transaction.name ?: st.transaction.bookingText }}</span>
-                    <span class="text-right font-num text-xs {{ incoming ? 'text-mm-income' }}">{{ (incoming ? st.amount : -st.amount)|money(true) }}</span>
+        <div class="grid min-[1560px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 items-start">
+            {# Own frame: sorting reloads only the table and keeps the scroll position of the page #}
+            <turbo-frame id="depot-positions" data-turbo-action="advance" class="block min-w-0">
+            <section aria-labelledby="pos-h" class="flex flex-col max-h-[564px] overflow-hidden rounded-lg border border-mm-border bg-mm-surface min-w-0">
+                <div class="flex items-center gap-3 h-10 shrink-0 px-3.5 border-b border-mm-border">
+                    <h2 id="pos-h" class="text-[13.5px] font-semibold">Positions</h2>
+                    <span class="ml-auto truncate text-xs text-mm-muted">click a column to sort · Champion = Börsenverlag recommendation</span>
                 </div>
-            {% else %}
-                <p class="px-4 py-3 border-t border-mm-grid text-[12.5px] text-mm-muted">
-                    No bookings recognized yet. They are searched after every fetch; set the clearing account of this depot under Accounts if your buys don't run over the main account, or add older ones by hand under All bookings.
+                <div class="min-h-0 overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgb(var(--mm-border-strong))_transparent]" tabindex="0" role="region" aria-labelledby="pos-h">
+                    <table class="mm-table table-fixed [&_th]:px-2.5 [&_td]:px-2.5">
+                        <colgroup>
+                            <col><col class="w-[122px]"><col class="w-[112px]"><col class="w-[118px]"><col class="w-[84px]"><col class="w-[96px]"><col class="w-[112px]">
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                {{ f.sortHead(sort, depot, 'name', 'Position', {first: 'asc'}) }}
+                                {{ f.sortHead(sort, depot, 'weight', 'Weight') }}
+                                {{ f.sortHead(sort, depot, 'value', 'Value', {num: true}) }}
+                                {{ f.sortHead(sort, depot, 'gain', 'Gain', {num: true}) }}
+                                {{ f.sortHead(sort, depot, 'irr', 'p.a.', {num: true, title: 'Return per year (IRR) from the bookings'}) }}
+                                {{ f.sortHead(sort, depot, 'dividend', 'Div./yr', {num: true, title: 'Expected dividends of the next 12 months: last year’s payments, one year later'}) }}
+                                {{ f.sortHead(sort, depot, 'champion', 'Champion', {first: 'asc'}) }}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% set max_weight = max(data.positions|map(p => p.weight)) %}
+                            {% for p in data.sortedPositions %}
+                                {% set s = p.asset %}
+                                <tr>
+                                    <td class="h-12">
+                                        <div class="flex flex-col gap-0.5 min-w-0">
+                                            <a href="{{ path('app_depot_position', {id: depot.id, isin: s.isin}) }}" data-turbo-frame="_top" class="font-medium truncate hover:underline" title="{{ s.name }} · {{ s.isin }}">{{ s.name }}</a>
+                                            <span class="font-num text-[11px] text-mm-muted truncate">{{ s.wkn ?: s.isin }} · {{ p.quantity|decimal }} pcs · {{ s.type.label }}</span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="flex items-center gap-1.5">
+                                            <span class="flex-1 h-1 rounded-sm bg-mm-surface-2 overflow-hidden" aria-hidden="true"><span class="block h-1" style="width: {{ max_weight > 0 ? (p.weight / max_weight * 100)|round : 0 }}%; background: {{ palette[p.rank % 12] }}"></span></span>
+                                            <span class="w-[46px] text-right font-num text-[11.5px] whitespace-nowrap">{{ f.pct(p.weight) }}</span>
+                                        </span>
+                                    </td>
+                                    <td class="num">{{ p.value|money }}</td>
+                                    <td class="num">
+                                        {% if p.gain is null %}
+                                            <span class="text-mm-muted">—</span>
+                                        {% else %}
+                                            <span class="flex flex-col gap-0.5 {{ p.gain >= 0 ? 'text-mm-income' : 'text-mm-danger' }}">
+                                                <span>{{ p.gain|money(true) }}</span>
+                                                <span class="text-[11px]">{{ f.pct(p.gainPercent, true) }}</span>
+                                            </span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="num" title="{{ p.irr is null ? f.irrReason(p.irrReason) }}">
+                                        {% if p.irr is null %}<span class="text-mm-muted">—</span>{% else %}<span class="{{ p.irr >= 0 ? 'text-mm-income' : 'text-mm-danger' }}">{{ f.pct(p.irr, true) }}</span>{% endif %}
+                                    </td>
+                                    <td class="num">
+                                        {% if p.dividend is null %}<span class="text-mm-muted">—</span>{% else %}{{ p.dividend|money }}{% endif %}
+                                    </td>
+                                    <td>
+                                        {% if p.recommendation %}
+                                            <a href="{{ path('app_stock_index', {query: s.wkn}) }}" data-turbo-frame="_top"
+                                               class="inline-flex items-center h-5 px-1.5 rounded text-[11.5px] font-medium whitespace-nowrap {{ rec_styles[p.recommendation] ?? 'bg-mm-surface-2 text-mm-text' }}">{{ p.recommendation }}</a>
+                                        {% else %}
+                                            <span class="text-mm-muted">—</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+            </turbo-frame>
+
+            {% set type_tones = {buy: 'info', sell: 'warning', dividend: 'success'} %}
+            <section aria-labelledby="bookings-h" class="rounded-lg border border-mm-border bg-mm-surface overflow-hidden min-w-0">
+                <div class="flex items-center gap-3 h-10 px-4">
+                    <h2 id="bookings-h" class="text-[13.5px] font-semibold">Bookings</h2>
+                    <a href="{{ path('app_depot_bookings', {id: depot.id}) }}" data-turbo-frame="_top" class="ml-auto text-xs text-mm-accent hover:underline">All bookings →</a>
+                </div>
+                {% for st in b.latest %}
+                    {% set incoming = st.type.value != 'buy' %}
+                    <div class="grid grid-cols-[76px_72px_minmax(0,1fr)_96px] items-center gap-2 h-10 px-4 border-t border-mm-grid text-[12.5px]">
+                        <span class="font-num text-[11.5px] text-mm-muted">{{ st.date|date('d.m.Y') }}</span>
+                        <span><twig:Ui:Badge tone="{{ type_tones[st.type.value] }}">{{ st.type.label }}</twig:Ui:Badge></span>
+                        <span class="font-medium truncate" title="{{ st.asset.name }}">{{ st.asset.name }}</span>
+                        <span class="text-right font-num text-xs {{ incoming ? 'text-mm-income' }}">{{ (incoming ? st.amount : -st.amount)|money(true) }}</span>
+                    </div>
+                {% else %}
+                    <p class="px-4 py-3 border-t border-mm-grid text-[12.5px] text-mm-muted">
+                        No bookings recognized yet. They are searched after every fetch; set the clearing account of this depot under Accounts if your buys don't run over the main account, or add older ones by hand under All bookings.
+                    </p>
+                {% endfor %}
+                <p class="px-4 py-2.5 border-t border-mm-border text-xs text-mm-muted">
+                    {% if b.count > b.latest|length %}{{ b.latest|length }} of {{ b.count }} bookings · {% endif %}recognized by ISIN or WKN in
+                    <a href="{{ path('app_settings_account_index') }}" data-turbo-frame="_top" class="underline decoration-mm-border-strong hover:text-mm-text">{% if b.clearingAccount %}{{ b.clearingAccount.account.name }} · {{ b.clearingAccount.description ?: b.clearingAccount.iban }}{% else %}the main account{% endif %}</a>
                 </p>
-            {% endfor %}
-            {% if b.count > b.latest|length %}
-                <p class="px-4 py-2.5 border-t border-mm-border text-xs text-mm-muted">{{ b.latest|length }} of {{ b.count }} bookings</p>
-            {% endif %}
-        </section>
+            </section>
+        </div>
         <p class="text-xs text-mm-muted">
             Prices and acquisition prices as reported by {{ depot.account.name }}.
         </p>

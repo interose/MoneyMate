@@ -32,8 +32,17 @@ class DepotController extends AbstractController
     private const CLEARING_DAYS = 90;
 
     #[Route('/', name: 'app_depot_index', methods: ['GET'])]
-    public function index(DepotManager $depotManager, #[MapQueryParameter] ?int $account = null): Response
-    {
+    public function index(
+        DepotManager $depotManager,
+        #[MapQueryParameter] ?int $account = null,
+        #[MapQueryParameter] string $sort = 'value',
+        #[MapQueryParameter] string $dir = 'desc',
+    ): Response {
+        if (!array_key_exists($sort, DepotManager::POSITION_SORTS)) {
+            $sort = 'value';
+            $dir = 'desc';
+        }
+        $dir = 'asc' === $dir ? 'asc' : 'desc';
         $depots = $depotManager->getDepots();
         $selected = array_filter($depots, static fn (SubAccount $d): bool => $d->getId() === $account);
         $depot = reset($selected) ?: ($depots[0] ?? null);
@@ -41,7 +50,8 @@ class DepotController extends AbstractController
         return $this->render('depot/index.html.twig', [
             'depots' => $depots,
             'depot' => $depot,
-            'data' => $depot ? $depotManager->build($depot) : null,
+            'data' => $depot ? $depotManager->build($depot, $sort, $dir) : null,
+            'sort' => ['key' => $sort, 'dir' => $dir],
         ]);
     }
 
