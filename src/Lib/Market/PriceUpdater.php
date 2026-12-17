@@ -13,7 +13,8 @@ use Psr\Log\LoggerInterface;
 /**
  * Keeps the daily closes of every asset that was ever in a depot, plus the benchmark, up to
  * date: the ticker is looked up once by ISIN, the history is loaded once (from a little before
- * the first booking or snapshot) and afterwards only the missing days are fetched.
+ * the first booking or snapshot) and afterwards only the missing days are fetched, plus the last
+ * week again: a close stored during trading hours is only that moment's price and gets corrected.
  */
 final class PriceUpdater
 {
@@ -22,6 +23,8 @@ final class PriceUpdater
     public const BENCHMARK_NAME = 'iShares Core MSCI World UCITS ETF';
     private const LOOKUP_RETRY_DAYS = 7;
     private const DEFAULT_HISTORY = '-1 year';
+    /** Days before the last stored close that are loaded again */
+    private const OVERLAP_DAYS = 7;
 
     public function __construct(
         private readonly PriceProvider $provider,
@@ -86,7 +89,7 @@ final class PriceUpdater
     }
 
     /**
-     * @return int|null prices stored, null when the provider knows no symbol for the ISIN
+     * @return int|null new days stored (corrected ones don't count), null when the provider knows no symbol for the ISIN
      *
      * @throws PriceProviderException
      */
@@ -106,10 +109,7 @@ final class PriceUpdater
         }
 
         $latest = $this->priceRepository->findLatestDate($asset);
-        $from = $latest ? $latest->modify('+1 day') : $historyFrom;
-        if ($from > new \DateTimeImmutable('today')) {
-            return 0;
-        }
+        $from = $latest ? $latest->modify(sprintf('-%d days', self::OVERLAP_DAYS)) : $historyFrom;
 
         $history = $this->provider->history($asset->getTicker(), $from);
         if ($history['currency'] && $history['currency'] !== $asset->getPriceCurrency()) {
@@ -117,7 +117,10 @@ final class PriceUpdater
             $this->entityManager->flush();
         }
 
-        return $this->priceRepository->store($asset, $history['closes']);
+        $this->priceRepository->store($asset, $history['closes']);
+        $known = $latest?->format('Y-m-d') ?? '';
+
+        return count(array_filter(array_keys($history['closes']), static fn (string $day): bool => $day > $known));
     }
 
     /**

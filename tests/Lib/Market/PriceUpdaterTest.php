@@ -17,7 +17,7 @@ use Psr\Log\NullLogger;
 
 class PriceUpdaterTest extends AppWebTestCase
 {
-    public function testLooksUpTheTickerOnceLoadsHistoryAndThenOnlyMissingDays(): void
+    public function testLooksUpTheTickerOnceLoadsHistoryAndThenOnlyTheLastDays(): void
     {
         $depot = $this->data->subAccount($this->data->account(), 'DE11120300000000000001', SubAccountUsage::DEPOT);
         static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)], $depot);
@@ -39,10 +39,32 @@ class PriceUpdaterTest extends AppWebTestCase
 
         self::assertSame(1, $provider->lookups['US5949181045'], 'the ticker is looked up once');
         self::assertSame(
-            (new \DateTimeImmutable('today'))->format('Y-m-d'),
+            (new \DateTimeImmutable('-8 days'))->format('Y-m-d'),
             end($provider->requests['MSF.DE'])->format('Y-m-d'),
-            'afterwards only from the day after the last stored close',
+            'afterwards only from a week before the last stored close (yesterday)',
         );
+    }
+
+    public function testAPriceStoredDuringTradingHoursIsCorrectedByTheNextUpdate(): void
+    {
+        $depot = $this->data->subAccount($this->data->account(), 'DE11120300000000000001', SubAccountUsage::DEPOT);
+        static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)], $depot);
+        $provider = new FakePriceProvider(['US5949181045' => 'MSF.DE', PriceUpdater::BENCHMARK_ISIN => 'EUNL.DE']);
+        $this->updater($provider)->updateAll();
+        $this->updater($provider)->updateAll();
+        $prices = static::getContainer()->get(AssetPriceRepository::class);
+        $msft = $this->em->getRepository(Asset::class)->findOneBy(['isin' => 'US5949181045']);
+        $today = (new \DateTimeImmutable('today'))->format('Y-m-d');
+        $yesterday = (new \DateTimeImmutable('-1 day'))->format('Y-m-d');
+        $prices->store($msft, [$yesterday => 90.0, $today => 91.0]); // both still from the middle of the day
+
+        $stats = $this->updater($provider)->updateAll();
+
+        $series = $prices->getSeries($msft);
+        self::assertSame(102.0, $series[$yesterday]);
+        self::assertSame(103.0, $series[$today]);
+        self::assertCount(4, $series);
+        self::assertSame(0, $stats['prices'], 'corrected days are not new');
     }
 
     public function testUnknownSymbolIsNotAskedForAgainWithinAWeek(): void
