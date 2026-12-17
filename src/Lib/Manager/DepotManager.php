@@ -9,6 +9,7 @@ use App\Entity\AssetTransaction;
 use App\Entity\HoldingSnapshot;
 use App\Entity\StockChampion;
 use App\Entity\SubAccount;
+use App\Lib\Depot\HoldingValuator;
 use App\Lib\Depot\ReturnCalculator;
 use App\Lib\Market\PriceUpdater;
 use App\Repository\AssetPriceRepository;
@@ -19,9 +20,10 @@ use App\Repository\StockChampionRepository;
 use App\Repository\SubAccountRepository;
 
 /**
- * Figures of the Depot page: positions from the stored snapshots, buys, sells and dividends
- * from the recognized bookings (no market data yet). "Cost" is quantity × the bank's
- * acquisition price; positions without one count as value but are left out of the gain.
+ * Figures of the Depot page: pieces from the latest snapshot, valued at the latest close
+ * (HoldingValuator), buys, sells and dividends from the recognized bookings. "Cost" is
+ * quantity × the bank's acquisition price; positions without one count as value but are left
+ * out of the gain.
  *
  * Returns per year (IRR) come from the bookings plus today's value and are only shown when the
  * bookings explain the position (see ReturnCalculator::isComplete) and span at least 90 days.
@@ -46,6 +48,7 @@ final class DepotManager
         private readonly AssetTransactionRepository $assetTransactionRepository,
         private readonly AssetPriceRepository $priceRepository,
         private readonly AssetRepository $assetRepository,
+        private readonly HoldingValuator $valuator,
     ) {
     }
 
@@ -67,7 +70,8 @@ final class DepotManager
         $snapshots = $date ? $this->snapshotRepository->findForDay($depot, $date) : [];
         $champions = $this->champions($snapshots);
 
-        $total = array_sum(array_map(static fn (HoldingSnapshot $s): int => $s->getValue(), $snapshots));
+        $values = $this->valuator->valueAll($snapshots);
+        $total = array_sum(array_column($values, 'value'));
         $bookings = $this->assetTransactionRepository->findLatest($depot);
         $byAsset = [];
         foreach ($bookings as $booking) {
@@ -79,9 +83,9 @@ final class DepotManager
             $assetId = $item['asset']->getId();
             $dividends[$assetId] = ($dividends[$assetId] ?? 0) + $item['amount'];
         }
-        $positions = array_map(fn (HoldingSnapshot $s): array => $this->position($s, $total, $champions)
+        $positions = array_map(fn (HoldingSnapshot $s): array => $this->position($s, $values[$s->getAsset()->getId()], $total, $champions)
             + ['dividend' => $dividends[$s->getAsset()->getId()] ?? null]
-            + $this->returns($byAsset[$s->getAsset()->getId()] ?? [], $s->getValue(), $this->cost($s)), $snapshots);
+            + $this->returns($byAsset[$s->getAsset()->getId()] ?? [], $values[$s->getAsset()->getId()]['value'], $this->cost($s)), $snapshots);
         usort($positions, static fn (array $a, array $b): int => $b['value'] <=> $a['value']);
         // place by value: the colour of a position in the allocation ring and in the table
         foreach ($positions as $rank => $position) {
@@ -92,12 +96,13 @@ final class DepotManager
         $cost = array_sum(array_column($withCost, 'cost'));
         $gain = array_sum(array_column($withCost, 'value')) - $cost;
 
-        $history = $this->snapshotRepository->getValueByDay($depot);
-        $previous = array_slice($history, -2, 1, true);
+        $priceDate = self::latestPriceDate($values);
+        $previous = $this->previousValue($this->snapshotRepository->getValueByDay($depot), null !== $priceDate);
 
         return [
             'date' => $date,
-            'fetchedAt' => $snapshots ? max(array_map(static fn (HoldingSnapshot $s) => $s->getFetchedAt(), $snapshots)) : null,
+            'priceDate' => $priceDate,
+            'bankValued' => count(array_filter($values, static fn (array $v): bool => null === $v['priceDate'])),
             'positions' => $positions,
             'sortedPositions' => $this->sortPositions($positions, $sort, $dir),
             'value' => $total,
@@ -105,8 +110,8 @@ final class DepotManager
             'gain' => $withCost ? $gain : null,
             'gainPercent' => $cost > 0 ? $gain / $cost * 100 : null,
             'missingCost' => count($positions) - count($withCost),
-            'previousDate' => count($history) > 1 ? new \DateTimeImmutable(array_key_first($previous)) : null,
-            'change' => count($history) > 1 ? $total - reset($previous) : null,
+            'previousDate' => $previous['date'] ?? null,
+            'change' => $previous ? $total - $previous['value'] : null,
             'allocation' => $this->allocationByType($positions, $total),
             'bookings' => $this->bookings($depot),
             'returns' => $returns = $this->returns($bookings, $total, $withCost ? $cost : null),
@@ -149,8 +154,8 @@ final class DepotManager
     }
 
     /**
-     * All depots together for the Overview: value of the latest fetch and the change since the
-     * fetch day before. Null without any fetched depot.
+     * All depots together for the Overview: current value and the change since the bank listing
+     * before (see previousValue). "date" is the day the value is from. Null without any fetched depot.
      *
      * @return array{value: int, change: ?int, previousDate: ?\DateTimeImmutable, date: \DateTimeImmutable}|null
      */
@@ -163,15 +168,17 @@ final class DepotManager
             if ([] === $history) {
                 continue;
             }
-            $value += end($history);
-            $day = new \DateTimeImmutable(array_key_last($history));
+            $listing = new \DateTimeImmutable(array_key_last($history));
+            $values = $this->valuator->valueAll($this->snapshotRepository->findForDay($depot, $listing));
+            $current = array_sum(array_column($values, 'value'));
+            $value += $current;
+            $priceDate = self::latestPriceDate($values);
+            $day = $priceDate ?? $listing;
             $date = max($date ?? $day, $day);
-            if (count($history) > 1) {
-                $previous += array_values($history)[count($history) - 2];
-                $before = new \DateTimeImmutable(array_keys($history)[count($history) - 2]);
-                $previousDate = max($previousDate ?? $before, $before);
-            } else {
-                $previous += end($history);
+            $before = $this->previousValue($history, null !== $priceDate);
+            $previous += $before['value'] ?? $current;
+            if ($before) {
+                $previousDate = max($previousDate ?? $before['date'], $before['date']);
             }
         }
 
@@ -181,6 +188,35 @@ final class DepotManager
             'previousDate' => $previousDate,
             'date' => $date,
         ];
+    }
+
+    /**
+     * Day of the newest close used, null when every position has the bank's value.
+     *
+     * @param array<int, array{value: int, priceDate: ?\DateTimeImmutable}> $values
+     */
+    private static function latestPriceDate(array $values): ?\DateTimeImmutable
+    {
+        $dates = array_filter(array_column($values, 'priceDate'));
+
+        return $dates ? max($dates) : null;
+    }
+
+    /**
+     * What the current value is compared with: the last bank listing when there are newer prices,
+     * otherwise the listing before it.
+     *
+     * @param array<string, int> $history bank value per Y-m-d, oldest first
+     *
+     * @return array{date: \DateTimeImmutable, value: int}|null
+     */
+    private function previousValue(array $history, bool $priced): ?array
+    {
+        if (!$priced) {
+            array_pop($history);
+        }
+
+        return $history ? ['date' => new \DateTimeImmutable(array_key_last($history)), 'value' => end($history)] : null;
     }
 
     /**
@@ -240,9 +276,11 @@ final class DepotManager
         $held = $snapshot && $latestDate && $snapshot->getDate() == $latestDate;
         $bookings = $this->assetTransactionRepository->findForAsset($depot, $asset);
         $active = array_values(array_filter($bookings, static fn (AssetTransaction $b): bool => !$b->isIgnored()));
-        $value = $held ? $snapshot->getValue() : 0;
+        $values = $latestDate ? $this->valuator->valueAll($this->snapshotRepository->findForDay($depot, $latestDate)) : [];
+        $valuation = $held ? $values[$asset->getId()] : null;
+        $value = $valuation['value'] ?? 0;
         $cost = $held ? $this->cost($snapshot) : null;
-        $depotValue = $latestDate ? array_sum(array_map(static fn (HoldingSnapshot $s): int => $s->getValue(), $this->snapshotRepository->findForDay($depot, $latestDate))) : 0;
+        $depotValue = array_sum(array_column($values, 'value'));
 
         $dividends = $byYear = [];
         foreach ($active as $booking) {
@@ -262,6 +300,7 @@ final class DepotManager
             'asset' => $asset,
             'held' => $held,
             'snapshot' => $held ? $snapshot : null,
+            'priceDate' => $valuation['priceDate'] ?? null,
             'value' => $value,
             'cost' => $cost,
             'gain' => null !== $cost ? $value - $cost : null,
@@ -424,12 +463,13 @@ final class DepotManager
     }
 
     /**
-     * @param array<string, StockChampion> $champions keyed by WKN
+     * @param array{value: int, priceDate: ?\DateTimeImmutable} $valuation
+     * @param array<string, StockChampion>                      $champions keyed by WKN
      */
-    private function position(HoldingSnapshot $snapshot, int $total, array $champions): array
+    private function position(HoldingSnapshot $snapshot, array $valuation, int $total, array $champions): array
     {
         $asset = $snapshot->getAsset();
-        $value = $snapshot->getValue();
+        $value = $valuation['value'];
         $cost = $this->cost($snapshot);
         $champion = $champions[$asset->getWkn()] ?? null;
 
@@ -438,6 +478,7 @@ final class DepotManager
             'name' => $asset->getName(),
             'quantity' => $snapshot->getQuantity(),
             'value' => $value,
+            'priceDate' => $valuation['priceDate'],
             'cost' => $cost,
             'gain' => null !== $cost ? $value - $cost : null,
             'gainPercent' => $cost ? ($value - $cost) / $cost * 100 : null,

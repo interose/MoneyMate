@@ -32,6 +32,48 @@ class AssetPriceRepository extends ServiceEntityRepository
     }
 
     /**
+     * @param Asset[] $assets
+     *
+     * @return array<int, array{date: \DateTimeImmutable, close: float}> per asset id
+     */
+    public function findLatestCloses(array $assets): array
+    {
+        $rows = $this->createQueryBuilder('p')
+            ->select('IDENTITY(p.asset) AS asset', 'p.date AS day', 'p.close AS close')
+            ->andWhere('p.asset IN (:assets)')
+            ->andWhere('p.date = (SELECT MAX(q.date) FROM '.AssetPrice::class.' q WHERE q.asset = p.asset)')
+            ->setParameter('assets', $assets)
+            ->getQuery()
+            ->getArrayResult();
+
+        $closes = [];
+        foreach ($rows as $row) {
+            $closes[(int) $row['asset']] = ['date' => $row['day'], 'close' => (float) $row['close']];
+        }
+
+        return $closes;
+    }
+
+    /**
+     * @param Asset[] $assets
+     *
+     * @return array<int, float> per asset id; assets without a close on that day are missing
+     */
+    public function findClosesOn(array $assets, \DateTimeImmutable $day): array
+    {
+        $rows = $this->createQueryBuilder('p')
+            ->select('IDENTITY(p.asset) AS asset', 'p.close AS close')
+            ->andWhere('p.asset IN (:assets)')
+            ->andWhere('p.date = :day')
+            ->setParameter('assets', $assets)
+            ->setParameter('day', $day->format('Y-m-d'))
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_map('floatval', array_column($rows, 'close', 'asset'));
+    }
+
+    /**
      * @return array<string, float> close per Y-m-d, oldest first
      */
     public function getSeries(Asset $asset, ?\DateTimeImmutable $from = null): array

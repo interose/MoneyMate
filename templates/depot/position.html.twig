@@ -42,7 +42,7 @@
     {# KPIs #}
     <div class="grid grid-cols-5 gap-3">
         <twig:Ui:StatCard label="Position value" value="{{ p.held ? p.value|money : '—' }}"
-            hint="{{ p.held ? snap.quantity|decimal ~ ' pcs × ' ~ snap.price|decimal(2) ~ (snap.currency and snap.currency != 'EUR' ? ' ' ~ snap.currency : ' €') : 'no longer in the depot' }}" />
+            hint="{{ p.held ? snap.quantity|decimal ~ ' pcs' ~ (p.priceDate ? ' · close of ' ~ p.priceDate|date('d.m.Y') : ' × ' ~ snap.price|decimal(2) ~ (snap.currency and snap.currency != 'EUR' ? ' ' ~ snap.currency : ' €') ~ ' · bank listing ' ~ snap.date|date('d.m.')) : 'no longer in the depot' }}" />
         <twig:Ui:StatCard label="Gain on cost" value="{{ p.gain|money(true) }}" tone="{{ p.gain is null ? 'default' : (p.gain >= 0 ? 'income' : 'danger') }}"
             hint="{{ p.gain is null ? 'no acquisition price from the bank' : f.pct(p.gainPercent, true) ~ ' on Ø ' ~ snap.acquisitionPrice|decimal(2) }}" />
         <twig:Ui:StatCard label="Dividends received" value="{{ p.dividends|money }}"

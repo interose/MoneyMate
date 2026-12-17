@@ -262,6 +262,50 @@ class DepotControllerTest extends AppWebTestCase
         self::assertSelectorTextContains('main a[href="/depot/"]', '+110,70 €');
     }
 
+    public function testNewerClosesReplaceTheBankValueEverywhere(): void
+    {
+        $depot = $this->depot();
+        $listing = new \DateTimeImmutable('-3 days midnight');
+        $importer = static::getContainer()->get(HoldingImporter::class);
+        $holdings = [
+            TestData::holding('DE0008404005', '840400', 'Allianz', 10, 300.00, 250.00), // EUR close
+            TestData::holding('US5949181045', '870747', 'Microsoft', 10, 400.00, 350.00), // USD close, +10 %
+            TestData::holding('IE00BK5BQT80', 'A2PKXG', 'Vanguard ETF', 10, 100.00, 100.00), // no price
+        ];
+        $importer->import($holdings, $depot, $listing->modify('-1 day'));
+        $importer->import($holdings, $depot, $listing);
+        $url = '/depot/?account='.$depot->getId();
+
+        $this->client->request('GET', $url);
+        self::assertSelectorTextContains('main header', 'bank listing '.$listing->format('d.m.Y'));
+
+        $prices = static::getContainer()->get(AssetPriceRepository::class);
+        $assets = $this->em->getRepository(Asset::class);
+        $allianz = $assets->findOneBy(['isin' => 'DE0008404005'])->setPriceCurrency('EUR');
+        $msft = $assets->findOneBy(['isin' => 'US5949181045'])->setPriceCurrency('USD');
+        $this->em->flush();
+        $yesterday = new \DateTimeImmutable('-1 day');
+        $prices->store($allianz, [$yesterday->format('Y-m-d') => 310.0]);
+        $prices->store($msft, [$listing->format('Y-m-d') => 420.0, $yesterday->format('Y-m-d') => 462.0]);
+
+        $crawler = $this->client->request('GET', $url);
+        self::assertSelectorTextContains('main header', 'prices '.$yesterday->format('d.m.Y'));
+        self::assertSelectorTextContains('main', '8.500,00 €', '3.100 + 4.400 + 1.000');
+        self::assertSelectorTextContains('main', '+500,00 € since '.$listing->format('d.m.'), 'compared with the last listing');
+        self::assertSelectorTextContains('main', '1 position has no newer usable price');
+        $row = $crawler->filter('table.mm-table tbody tr')->eq(0)->text();
+        self::assertStringContainsString('4.400,00 €', $row);
+        self::assertStringContainsString('+900,00 €', $row, 'the gain follows the value');
+
+        $this->client->request('GET', '/');
+        self::assertSelectorTextContains('main a[href="/depot/"]', '8.500,00 €');
+        self::assertSelectorTextContains('main a[href="/depot/"]', '+500,00 €');
+
+        $this->client->request('GET', '/depot/'.$depot->getId().'/position/US5949181045');
+        self::assertSelectorTextContains('main', '4.400,00 €');
+        self::assertSelectorTextContains('main', 'close of '.$yesterday->format('d.m.Y'));
+    }
+
     public function testPositionPageShowsPricesAndTheBenchmarkComparison(): void
     {
         $depot = $this->depot();

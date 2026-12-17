@@ -50,7 +50,7 @@
 
 <div class="flex-1 min-h-0 flex flex-col" data-controller="fetch-progress" data-fetch-progress-frame-value="depot-content">
 <twig:Ui:PageHeader title="Depot"
-    subtitle="{{ depot ? depot.account.name ~ (depot.description ? ' · ' ~ depot.description) ~ (data.date ? ' · ' ~ data.positions|length ~ ' positions · bank prices ' ~ data.fetchedAt|date('d.m.Y, H:i') : ' · not fetched yet') : '' }}">
+    subtitle="{{ depot ? depot.account.name ~ (depot.description ? ' · ' ~ depot.description) ~ (data.date ? ' · ' ~ data.positions|length ~ ' positions · ' ~ (data.priceDate ? 'prices ' ~ data.priceDate|date('d.m.Y') : 'bank listing ' ~ data.date|date('d.m.Y')) : ' · not fetched yet') : '' }}">
     <twig:block name="actions">
         {% if depots|length > 1 %}
             <nav class="mm-segmented" aria-label="Depot">
@@ -230,7 +230,7 @@
                                             <span class="w-[46px] text-right font-num text-[11.5px] whitespace-nowrap">{{ f.pct(p.weight) }}</span>
                                         </span>
                                     </td>
-                                    <td class="num">{{ p.value|money }}</td>
+                                    <td class="num" title="{{ p.priceDate ? 'close of ' ~ p.priceDate|date('d.m.Y') : 'bank value of ' ~ data.date|date('d.m.Y') }}">{{ p.value|money }}</td>
                                     <td class="num">
                                         {% if p.gain is null %}
                                             <span class="text-mm-muted">—</span>
@@ -289,7 +289,12 @@
             </section>
         </div>
         <p class="text-xs text-mm-muted">
-            Prices and acquisition prices as reported by {{ depot.account.name }}.
+            Pieces and acquisition prices from the bank listing of {{ data.date|date('d.m.Y') }}.
+            {% if data.priceDate %}
+                Values at the latest closes from Yahoo Finance (up to {{ data.priceDate|date('d.m.Y') }}), in other currencies estimated from the price change since the listing{{ data.bankValued ? '; ' ~ data.bankValued ~ (data.bankValued == 1 ? ' position has' : ' positions have') ~ ' no newer usable price and keep the bank’s value' }}.
+            {% else %}
+                Values as reported by {{ depot.account.name }}; newer closes replace them after “Update prices”.
+            {% endif %}
         </p>
     {% endif %}
 </div>

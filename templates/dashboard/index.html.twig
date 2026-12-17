@@ -45,13 +45,13 @@
             {label: 'Balance', value: balance is null ? '—' : f.euro(balance), color: 'text-mm-text', delta: f.euro(net, true), delta_color: net >= 0 ? 'text-mm-income' : 'text-mm-danger', note: 'since 1 ' ~ month|date('M')},
         ] %}
         {% if depot %}
-            {% set kpis = kpis|merge([{label: 'Depot', value: f.euro(depot.value), color: 'text-mm-text', href: path('app_depot_index'),
+            {% set kpis = kpis|merge([{label: 'Depot', value: f.euro(depot.value), color: 'text-mm-text', href: path('app_depot_index'), title: 'Value of ' ~ depot.date|date('d.m.Y'),
                 delta: depot.change is null ? '' : f.euro(depot.change, true), delta_color: (depot.change ?? 0) >= 0 ? 'text-mm-income' : 'text-mm-danger',
                 note: depot.change is null ? 'as of ' ~ depot.date|date('d.m.') : 'since ' ~ depot.previousDate|date('d.m.')}]) %}
         {% endif %}
         {% for kpi in kpis %}
             {% set tag = kpi.href is defined ? 'a' : 'div' %}
-            <{{ tag }} {% if kpi.href is defined %}href="{{ kpi.href }}"{% endif %} class="flex flex-col gap-1.5 p-4 rounded-lg border border-mm-border bg-mm-surface {{ kpi.href is defined ? 'hover:border-mm-border-strong transition-colors' }}">
+            <{{ tag }} {% if kpi.href is defined %}href="{{ kpi.href }}" title="{{ kpi.title }}"{% endif %} class="flex flex-col gap-1.5 p-4 rounded-lg border border-mm-border bg-mm-surface {{ kpi.href is defined ? 'hover:border-mm-border-strong transition-colors' }}">
                 <span class="text-[11px] uppercase tracking-[.06em] text-mm-muted">{{ kpi.label }}</span>
                 <span class="font-num text-[22px] font-medium {{ kpi.color }}">{{ kpi.value }}</span>
                 <span class="text-xs text-mm-muted"><span class="font-num {{ kpi.delta_color }}">{{ kpi.delta }}</span> {{ kpi.note }}</span>
