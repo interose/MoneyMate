@@ -21,6 +21,8 @@ final class PriceUpdater
 {
     /** iShares Core MSCI World UCITS ETF: stands in for "the market" */
     public const BENCHMARK_ISIN = 'IE00B4L5Y983';
+    /** Xetra listing in EUR: the bookings it is compared with are in EUR too */
+    private const BENCHMARK_TICKER = 'EUNL.DE';
     public const BENCHMARK_NAME = 'iShares Core MSCI World UCITS ETF';
     private const LOOKUP_RETRY_DAYS = 7;
     private const DEFAULT_HISTORY = '-1 year';
@@ -42,6 +44,12 @@ final class PriceUpdater
     public function benchmark(): Asset
     {
         $asset = $this->assetResolver->resolve(self::BENCHMARK_ISIN, self::BENCHMARK_NAME);
+        if (null === $asset->getTicker() || !in_array($asset->getPriceCurrency(), [null, 'EUR'], true)) {
+            $asset->setTicker(self::BENCHMARK_TICKER)->setTickerCheckedAt(new \DateTimeImmutable())->setPriceCurrency(null);
+            if ($asset->getId()) {
+                $this->priceRepository->removeFor($asset);
+            }
+        }
         $this->entityManager->flush();
 
         return $asset;

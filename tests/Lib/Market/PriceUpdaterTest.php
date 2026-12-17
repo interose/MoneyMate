@@ -118,6 +118,21 @@ class PriceUpdaterTest extends AppWebTestCase
         self::assertNull($this->em->getRepository(Asset::class)->findOneBy(['isin' => 'US5949181045'])->getProfileCheckedAt(), 'asked again next time');
     }
 
+    public function testBenchmarkMovesToTheEuroListing(): void
+    {
+        $world = static::getContainer()->get(AssetResolver::class)->resolve(PriceUpdater::BENCHMARK_ISIN, PriceUpdater::BENCHMARK_NAME)
+            ->setTicker('IWDA.L')->setPriceCurrency('USD');
+        $this->em->flush();
+        $prices = static::getContainer()->get(AssetPriceRepository::class);
+        $prices->store($world, ['2020-01-02' => 60.0]);
+
+        $this->updater(new FakePriceProvider([]))->updateAll();
+
+        $world = $this->reload($world);
+        self::assertSame(['EUNL.DE', 'EUR'], [$world->getTicker(), $world->getPriceCurrency()]);
+        self::assertArrayNotHasKey('2020-01-02', $prices->getSeries($world), 'no dollar prices left');
+    }
+
     private function updater(PriceProvider $provider): PriceUpdater
     {
         $c = static::getContainer();
