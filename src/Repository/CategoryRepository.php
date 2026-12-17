@@ -116,4 +116,37 @@ SQL;
 
         return $usage;
     }
+
+    /**
+     * Cents booked in categories marked as savings (split transactions by their parts), $to excluded.
+     *
+     * @return array{debit: int, credit: int}
+     */
+    public function getSavingsTotals(SubAccount $account, \DateTimeInterface $from, \DateTimeInterface $to): array
+    {
+        $sql = <<<SQL
+SELECT SUM(CASE WHEN x.credit_debit = 'credit' THEN 0 ELSE x.amount END) AS debit,
+    SUM(CASE WHEN x.credit_debit = 'credit' THEN x.amount ELSE 0 END) AS credit
+FROM (
+    SELECT t.category_id, t.valuta_date, t.credit_debit, t.amount
+    FROM transaction t
+    WHERE t.sub_account_id = :account
+      AND NOT EXISTS (SELECT 1 FROM split_transaction s WHERE s.transaction_id = t.id)
+    UNION ALL
+    SELECT s.category_id, t.valuta_date, t.credit_debit, s.amount
+    FROM split_transaction s
+    JOIN transaction t ON t.id = s.transaction_id
+    WHERE t.sub_account_id = :account
+) x
+JOIN category c ON c.id = x.category_id AND c.savings = 1
+WHERE x.valuta_date >= :from AND x.valuta_date < :to
+SQL;
+        $row = $this->getEntityManager()->getConnection()->executeQuery($sql, [
+            'account' => $account->getId(),
+            'from' => $from->format('Y-m-d'),
+            'to' => $to->format('Y-m-d'),
+        ])->fetchAssociative();
+
+        return ['debit' => (int) $row['debit'], 'credit' => (int) $row['credit']];
+    }
 }

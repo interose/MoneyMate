@@ -128,15 +128,15 @@ class SettingsCategoryController extends AbstractController
         ]);
     }
 
-    #[Route('/{id}/toggle/{flag}', name: 'app_settings_category_toggle', requirements: ['flag' => 'overview|tree'], methods: ['POST'])]
+    #[Route('/{id}/toggle/{flag}', name: 'app_settings_category_toggle', requirements: ['flag' => 'overview|tree|savings'], methods: ['POST'])]
     public function toggle(Request $request, Category $category, string $flag): Response
     {
         if ($this->isCsrfTokenValid('category-toggle-'.$category->getId(), $request->request->getString('_token'))) {
-            if ('overview' === $flag) {
-                $category->setDashboardIgnore(!$category->isDashboardIgnore());
-            } else {
-                $category->setTreeIgnore(!$category->isTreeIgnore());
-            }
+            match ($flag) {
+                'overview' => $category->setDashboardIgnore(!$category->isDashboardIgnore()),
+                'tree' => $category->setTreeIgnore(!$category->isTreeIgnore()),
+                'savings' => $category->setSavings(!$category->isSavings()),
+            };
             $this->entityManager->flush();
         }
 

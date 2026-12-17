@@ -59,6 +59,11 @@ class CategoryControllerTest extends AppWebTestCase
         $category = $this->reload($category);
         self::assertTrue($category->isDashboardIgnore());
 
+        $crawler = $this->client->request('GET', '/settings/categories/?group='.$group->getId());
+        $this->client->submit($crawler->filter('form[action$="/'.$category->getId().'/toggle/savings"]')->form());
+        $category = $this->reload($category);
+        self::assertTrue($category->isSavings());
+
         $crawler = $this->client->request('GET', '/settings/categories/'.$category->getId().'/edit');
         $this->client->submit($crawler->selectButton('Delete')->form());
         self::assertResponseRedirects('/settings/categories/?group='.$group->getId());

@@ -8,6 +8,7 @@ use App\Config\SubAccountUsage;
 use App\Entity\Asset;
 use App\Entity\AssetTransaction;
 use App\Entity\HoldingSnapshot;
+use App\Entity\SplitTransaction;
 use App\Entity\StockChampion;
 use App\Lib\Depot\AssetResolver;
 use App\Lib\Depot\BookingMatcher;
@@ -295,6 +296,15 @@ class DepotControllerTest extends AppWebTestCase
         self::assertStringContainsString('10,0 %', $text);
         self::assertStringContainsString('1.000,00 € a month', $text);
         self::assertStringContainsString('≈ Electricity (Ø 90,00 €)', $text, 'the biggest group that fits into 100 €');
+
+        $giro = $this->reload($giro);
+        $pension = $this->data->category('Pension', $this->data->group('Later'))->setSavings(true);
+        $this->data->transaction($giro, 'Pension', 50000, $pension, $month);
+        $split = $this->data->transaction($giro, 'Both', 40000, null, $month);
+        $this->em->persist((new SplitTransaction())->setTransaction($split)->setCategory($pension)->setDescription('')->setAmount(40000));
+        $this->em->flush();
+
+        self::assertStringContainsString('1.000,00 € a month, savings left out', $tile(), 'money put aside is no spending');
     }
 
     public function testOverviewShowsTheDepotValue(): void

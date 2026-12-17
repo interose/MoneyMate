@@ -37,6 +37,10 @@ class CategoryType extends AbstractType
                 'label' => 'Show in tree',
                 'required' => false,
             ])
+            ->add('savings', CheckboxType::class, [
+                'label' => 'Counts as saving',
+                'required' => false,
+            ])
         ;
 
         $invert = new CallbackTransformer(fn (?bool $ignore): bool => !$ignore, fn (?bool $show): bool => !$show);

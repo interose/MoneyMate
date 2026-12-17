@@ -36,6 +36,10 @@ class Category
     #[ORM\Column(nullable: true)]
     private ?bool $dashboardIgnore = null;
 
+    /** Money put aside (pension, savings plan): not counted as spending in the depot's household figures */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $savings = false;
+
     public function __construct()
     {
         $this->transactions = new ArrayCollection();
@@ -54,6 +58,18 @@ class Category
     public function setCategoryGroup(?CategoryGroup $categoryGroup): static
     {
         $this->categoryGroup = $categoryGroup;
+
+        return $this;
+    }
+
+    public function isSavings(): bool
+    {
+        return $this->savings;
+    }
+
+    public function setSavings(bool $savings): static
+    {
+        $this->savings = $savings;
 
         return $this;
     }

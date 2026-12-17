@@ -148,9 +148,9 @@
 
         <div class="mm-table-wrap mx-6">
             <table class="mm-table table-fixed">
-                <colgroup><col><col class="w-[90px]"><col class="w-[120px]"><col class="w-[130px]"><col class="w-[100px]"><col class="w-[80px]"><col class="w-12"></colgroup>
+                <colgroup><col><col class="w-[90px]"><col class="w-[120px]"><col class="w-[130px]"><col class="w-[100px]"><col class="w-[80px]"><col class="w-[90px]"><col class="w-12"></colgroup>
                 <thead>
-                    <tr><th>Category</th><th class="num">Rules</th><th class="num">Transactions</th><th class="num">Spent {{ month|date('M') }}</th><th class="text-center">Overview</th><th class="text-center">Tree</th><th><span class="sr-only">Actions</span></th></tr>
+                    <tr><th>Category</th><th class="num">Rules</th><th class="num">Transactions</th><th class="num">Spent {{ month|date('M') }}</th><th class="text-center">Overview</th><th class="text-center">Tree</th><th class="text-center" title="Money put aside: left out of the average spending on the depot pages">Saving</th><th><span class="sr-only">Actions</span></th></tr>
                 </thead>
                 <tbody>
                     {% for category in categories %}
@@ -166,11 +166,11 @@
                             <td class="num {{ use.rules ? '' : 'muted' }}">{{ use.rules ?: 'none' }}</td>
                             <td class="num">{{ use.transactions }}</td>
                             <td class="num {{ cat_spent < 0 ? 'text-mm-income' : (cat_spent == 0 ? 'muted') }}">{{ cat_spent == 0 ? '—' : (cat_spent < 0 ? '+' ~ fmt.euro(-cat_spent) : fmt.euro(cat_spent)) ~ (cat_spent != 0 ? ' €') }}</td>
-                            {% for flag, on in {overview: not category.dashboardIgnore, tree: not category.treeIgnore} %}
+                            {% for flag, on in {overview: not category.dashboardIgnore, tree: not category.treeIgnore, savings: category.savings} %}
                                 <td class="text-center">
                                     <form action="{{ path('app_settings_category_toggle', {id: category.id, flag: flag}) }}" method="post" class="inline-flex">
                                         <input type="hidden" name="_token" value="{{ csrf_token('category-toggle-' ~ category.id) }}">
-                                        <button type="submit" role="switch" aria-checked="{{ on ? 'true' : 'false' }}" aria-label="{{ flag == 'overview' ? 'Show on Overview' : 'Show in tree' }}"
+                                        <button type="submit" role="switch" aria-checked="{{ on ? 'true' : 'false' }}" aria-label="{{ {overview: 'Show on Overview', tree: 'Show in tree', savings: 'Counts as saving'}[flag] }}"
                                                 class="group relative w-[26px] h-[14px] rounded-full bg-mm-border-strong aria-checked:bg-mm-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mm-accent/40">
                                             <span class="absolute top-[2px] left-[2px] w-2.5 h-2.5 rounded-full bg-white transition-transform group-aria-checked:translate-x-3"></span>
                                         </button>
@@ -185,7 +185,7 @@
                         </tr>
                     {% endfor %}
                     <tr>
-                        <td colspan="7">
+                        <td colspan="8">
                             <form action="{{ path('app_settings_category_new') }}" method="post" class="flex items-center gap-2 text-mm-muted">
                                 <input type="hidden" name="_token" value="{{ csrf_token('category-new') }}">
                                 <input type="hidden" name="group" value="{{ group ? group.id : '' }}">

@@ -116,9 +116,9 @@
                 <span class="text-[12px] text-mm-muted">{% if fc.total %}≈ <span class="font-num text-mm-text">{{ (fc.total / 12)|round|money }}</span> a month{% else %}no dividends in the last 12 months{% endif %}</span>
                 {% if div.last12Months %}<span class="text-[12px] text-mm-muted">last 12 months {{ div.last12Months|money }}{% if div.growth is not null %} · <span class="font-num {{ div.growth >= 0 ? 'text-mm-income' : 'text-mm-danger' }}">{{ f.pct(div.growth, true) }}</span> on the year before{% endif %}</span>{% endif %}
             </twig:Ui:StatCard>
-            <twig:Ui:StatCard label="Dividends cover" value="{{ f.pct(cover.percent) }}" title="Expected dividends against all debits of the main account, average of the last 12 full months">
+            <twig:Ui:StatCard label="Dividends cover" value="{{ f.pct(cover.percent) }}" title="Expected dividends against the debits of the main account without savings categories, average of the last 12 full months">
                 {% import 'depot/index.html.twig' as f %}
-                <span class="text-[12px] text-mm-muted">{% if cover.spending is null %}no spending on the main account to compare with{% else %}of your Ø spending ({{ cover.spending|money }} a month){% endif %}</span>
+                <span class="text-[12px] text-mm-muted">{% if cover.spending is null %}no spending on the main account to compare with{% else %}of your Ø spending ({{ cover.spending|money }} a month{{ cover.saved > 0 ? ', savings left out' }}){% endif %}</span>
                 {% if cover.group %}<span class="text-[12px] text-mm-muted">≈ {{ cover.group.name }} (Ø {{ cover.group.average|money }})</span>{% endif %}
             </twig:Ui:StatCard>
             <twig:Ui:StatCard label="Return p.a." value="{{ r.irr is null ? '—' : f.pct(r.irr, true) }}" tone="{{ r.irr is null ? 'default' : (r.irr >= 0 ? 'income' : 'danger') }}"

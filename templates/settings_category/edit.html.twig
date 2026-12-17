@@ -17,10 +17,11 @@
                     {{ form_widget(form.categoryGroup, {attr: {class: 'mm-input h-[34px] cursor-pointer'}}) }}
                 </div>
                 <div class="flex gap-[18px] text-[12.5px]">
-                    {% for field in [form.dashboardIgnore, form.treeIgnore] %}
+                    {% for field in [form.dashboardIgnore, form.treeIgnore, form.savings] %}
                         <label class="flex items-center gap-2 cursor-pointer">{{ form_widget(field, {attr: {class: 'm-0 accent-[rgb(var(--mm-accent))]'}}) }}{{ field.vars.label }}</label>
                     {% endfor %}
                 </div>
+                <p class="mm-help">“Counts as saving”: money put aside, like a pension plan. The depot pages leave it out of your average spending.</p>
                 {% if usage.transactions or usage.rules %}
                     <p class="mm-help">Categories that are still used by transactions or rules can't be deleted.</p>
                 {% endif %}
