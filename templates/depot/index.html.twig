@@ -101,20 +101,32 @@
     {% else %}
         {# KPIs #}
         {% set b = data.bookings %}
-        <div class="grid grid-cols-5 gap-3">
-            {% set gain_tone = data.gain is null ? 'default' : (data.gain >= 0 ? 'income' : 'danger') %}
-            <twig:Ui:StatCard label="Depot value" value="{{ data.value|money }}"
-                hint="{{ data.change is null ? 'as of ' ~ data.date|date('d.m.Y') : data.change|money(true) ~ ' since ' ~ data.previousDate|date('d.m.') }}" />
-            <twig:Ui:StatCard label="Unrealized gain" value="{{ data.gain|money(true) }}" tone="{{ gain_tone }}"
-                hint="{{ f.pct(data.gainPercent, true) }} on {{ data.cost|money }} cost{{ data.missingCost ? ' · ' ~ data.missingCost ~ ' without acquisition price' }}" />
-            <twig:Ui:StatCard label="Net invested" value="{{ b.count ? b.netInvested|money : '—' }}"
-                hint="{{ b.count ? 'buys − sales · ' ~ b.dividends|money ~ ' dividends' : 'from recognized bookings' }}" />
-            <twig:Ui:StatCard label="Dividends 12 months" value="{{ b.count ? b.dividends12m|money : '—' }}"
-                hint="{{ b.count ? (data.value > 0 ? f.pct(b.dividends12m / data.value * 100) ~ ' of depot value' : '') : 'from recognized bookings' }}" />
-            {% set r = data.returns %}
+        {% set fc = data.forecast %}
+        {% set div = data.dividends %}
+        {% set cover = data.coverage %}
+        {% set r = data.returns %}
+        <div class="grid grid-cols-4 gap-3">
+            <twig:Ui:StatCard label="Depot value" value="{{ data.value|money }}">
+                {% import 'depot/index.html.twig' as f %}
+                <span class="text-[12px] text-mm-muted">{% if data.gain is null %}no acquisition prices{% else %}<span class="font-num {{ data.gain >= 0 ? 'text-mm-income' : 'text-mm-danger' }}">{{ data.gain|money(true) }}</span> ({{ f.pct(data.gainPercent, true) }}) on {{ data.cost|money }} cost{{ data.missingCost ? ' · ' ~ data.missingCost ~ ' without acquisition price' }}{% endif %}</span>
+                <span class="text-[12px] text-mm-muted">{{ data.change is null ? 'as of ' ~ data.date|date('d.m.Y') : data.change|money(true) ~ ' since ' ~ data.previousDate|date('d.m.') }}</span>
+            </twig:Ui:StatCard>
+            <twig:Ui:StatCard label="Dividends · next 12 months" value="{{ fc.total ? fc.total|money : '—' }}" title="Estimate: last year’s payments of the positions still held, one year later">
+                {% import 'depot/index.html.twig' as f %}
+                <span class="text-[12px] text-mm-muted">{% if fc.total %}≈ <span class="font-num text-mm-text">{{ (fc.total / 12)|round|money }}</span> a month{% else %}no dividends in the last 12 months{% endif %}</span>
+                {% if div.last12Months %}<span class="text-[12px] text-mm-muted">last 12 months {{ div.last12Months|money }}{% if div.growth is not null %} · <span class="font-num {{ div.growth >= 0 ? 'text-mm-income' : 'text-mm-danger' }}">{{ f.pct(div.growth, true) }}</span> on the year before{% endif %}</span>{% endif %}
+            </twig:Ui:StatCard>
+            <twig:Ui:StatCard label="Dividends cover" value="{{ f.pct(cover.percent) }}" title="Expected dividends against all debits of the main account, average of the last 12 full months">
+                {% import 'depot/index.html.twig' as f %}
+                <span class="text-[12px] text-mm-muted">{% if cover.spending is null %}no spending on the main account to compare with{% else %}of your Ø spending ({{ cover.spending|money }} a month){% endif %}</span>
+                {% if cover.group %}<span class="text-[12px] text-mm-muted">≈ {{ cover.group.name }} (Ø {{ cover.group.average|money }})</span>{% endif %}
+            </twig:Ui:StatCard>
             <twig:Ui:StatCard label="Return p.a." value="{{ r.irr is null ? '—' : f.pct(r.irr, true) }}" tone="{{ r.irr is null ? 'default' : (r.irr >= 0 ? 'income' : 'danger') }}"
-                hint="{{ r.irr is null ? f.irrReason(r.irrReason) : 'IRR since ' ~ r.firstBooking|date('m/Y') ~ (data.benchmark and data.benchmark.irr is not null ? ' · MSCI World ' ~ f.pct(data.benchmark.irr, true)) }}"
-                title="Money-weighted return from the bookings and today's value" />
+                title="Money-weighted return from the bookings and today's value">
+                {% import 'depot/index.html.twig' as f %}
+                <span class="text-[12px] text-mm-muted">{{ r.irr is null ? f.irrReason(r.irrReason) : 'IRR since ' ~ r.firstBooking|date('m/Y') }}</span>
+                {% if data.benchmark and data.benchmark.irr is not null %}<span class="text-[12px] text-mm-muted">MSCI World {{ f.pct(data.benchmark.irr, true) }}</span>{% endif %}
+            </twig:Ui:StatCard>
         </div>
 
         <div class="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3">
@@ -159,34 +171,38 @@
                 {% endif %}
             </section>
 
-            {% set fc = data.forecast %}
-            <section aria-labelledby="fc-h" class="flex flex-col gap-3 p-4 rounded-lg border border-mm-border bg-mm-surface min-w-0">
+            <section aria-labelledby="div-h" class="flex flex-col gap-3 p-4 rounded-lg border border-mm-border bg-mm-surface min-w-0">
                 <div class="flex items-center">
-                    <h2 id="fc-h" class="text-[13.5px] font-semibold">Dividends · next 12 months</h2>
-                    <span class="ml-auto text-xs text-mm-muted">≈ <span class="font-num text-mm-text">{{ fc.total|money }}</span></span>
+                    <h2 id="div-h" class="text-[13.5px] font-semibold">Dividends per year</h2>
+                    <span class="ml-auto text-xs text-mm-muted" title="Expected dividends of the next 12 months / purchase cost of the positions">yield on cost <span class="font-num text-mm-text">{{ div.yieldOnCost is null ? '—' : div.yieldOnCost|number_format(2, ',', '.') ~ ' %' }}</span></span>
                 </div>
-                {% if fc.upcoming is empty %}
-                    <p class="text-[12.5px] text-mm-muted">No dividends in the last 12 months to project from.</p>
+                {% if div.years is empty %}
+                    <p class="text-[12.5px] text-mm-muted">No dividends recognized yet.</p>
                 {% else %}
-                    {% set fc_max = max(fc.months|map(m => m.amount)) %}
-                    <div class="flex items-end gap-1.5 h-[90px] border-b border-mm-border" role="img" aria-label="Expected dividends per month">
-                        {% for m in fc.months %}
-                            <span class="flex-1 rounded-t-sm {{ m.amount ? 'bg-rainbow-7' : 'bg-mm-surface-2' }}" style="height: {{ m.amount ? max(3, (m.amount / fc_max * 86)|round) : 2 }}px" title="{{ m.month|date('M Y') }}: {{ m.amount|money }}"></span>
-                        {% endfor %}
-                    </div>
-                    <div class="flex gap-1.5 -mt-1.5">
-                        {% for m in fc.months %}<span class="flex-1 text-center font-num text-[10px] text-mm-muted">{{ m.month|date('M')|first }}</span>{% endfor %}
-                    </div>
-                    <ul class="flex flex-col">
-                        {% for item in fc.upcoming|slice(0, 5) %}
-                            <li class="flex items-center gap-2 h-8 border-t border-mm-grid text-[12.5px]">
-                                <span class="w-12 font-num text-[11.5px] text-mm-muted">{{ item.date|date('d.m.') }}</span>
-                                <a href="{{ path('app_depot_position', {id: depot.id, isin: item.asset.isin}) }}" data-turbo-frame="_top" class="flex-1 truncate hover:underline">{{ item.asset.name }}</a>
-                                <span class="font-num text-xs text-mm-income">+{{ item.amount|money }}</span>
+                    {% set div_max = max(div.years|map(y => y.amount)) %}
+                    <ol class="flex items-end gap-2.5 px-1">
+                        {% for y in div.years %}
+                            <li class="flex-1 min-w-0 flex flex-col items-center gap-1">
+                                <span class="font-num text-[10.5px]">{{ (y.amount / 100)|number_format(0, ',', '.') }}</span>
+                                <span class="w-full rounded-t-sm {{ y.estimate ? 'border-[1.5px] border-b-0 border-rainbow-7' : 'bg-rainbow-7' }}" style="height: {{ div_max > 0 ? max(3, (y.amount / div_max * 110)|round) : 3 }}px" aria-hidden="true"></span>
+                                <span class="w-full pt-1 border-t border-mm-border text-center font-num text-[10.5px] text-mm-muted"{% if y.estimate %} title="Estimate: last year’s payments of the positions still held"{% endif %}>{{ y.label }}</span>
                             </li>
                         {% endfor %}
-                    </ul>
-                    <p class="text-[11.5px] text-mm-muted">Estimate: last year’s payments of the positions still held, one year later.</p>
+                    </ol>
+                    {% if fc.upcoming is empty %}
+                        <p class="text-[12.5px] text-mm-muted">No dividends in the last 12 months to project from.</p>
+                    {% else %}
+                        <ul class="mt-auto flex flex-col" aria-label="Next expected payments">
+                            {% for item in fc.upcoming|slice(0, 3) %}
+                                <li class="flex items-center gap-2 h-8 border-t border-mm-grid text-[12.5px]">
+                                    <span class="w-12 font-num text-[11.5px] text-mm-muted">{{ item.date|date('d.m.') }}</span>
+                                    <a href="{{ path('app_depot_position', {id: depot.id, isin: item.asset.isin}) }}" data-turbo-frame="_top" class="flex-1 truncate hover:underline">{{ item.asset.name }}</a>
+                                    <span class="font-num text-xs text-mm-income">+{{ item.amount|money }}</span>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                        <p class="text-[11.5px] text-mm-muted">Estimate: last year’s payments of the positions still held, one year later.</p>
+                    {% endif %}
                 {% endif %}
             </section>
         </div>

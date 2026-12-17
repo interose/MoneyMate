@@ -9,6 +9,7 @@ use App\Entity\AssetTransaction;
 use App\Entity\HoldingSnapshot;
 use App\Entity\StockChampion;
 use App\Entity\SubAccount;
+use App\Lib\Depot\DividendCoverage;
 use App\Lib\Depot\HoldingValuator;
 use App\Lib\Depot\ReturnCalculator;
 use App\Lib\Depot\StockComposition;
@@ -31,6 +32,9 @@ use App\Repository\SubAccountRepository;
  */
 final class DepotManager
 {
+    /** Calendar years shown in "Dividends per year", the current one included */
+    private const DIVIDEND_YEARS = 7;
+
     /** Sortable columns of the positions table => key of the position row (weight follows the value) */
     public const POSITION_SORTS = [
         'name' => 'name',
@@ -50,6 +54,7 @@ final class DepotManager
         private readonly AssetPriceRepository $priceRepository,
         private readonly AssetRepository $assetRepository,
         private readonly HoldingValuator $valuator,
+        private readonly DividendCoverage $dividendCoverage,
     ) {
     }
 
@@ -118,6 +123,8 @@ final class DepotManager
             'returns' => $returns = $this->returns($bookings, $total, $withCost ? $cost : null),
             'benchmark' => $returns['complete'] ? $this->benchmark($bookings, $total) : null,
             'forecast' => $forecast,
+            'dividends' => $this->dividends($bookings, $forecast['total'], $withCost ? $cost : null),
+            'coverage' => $this->dividendCoverage->build($forecast['total']),
         ];
     }
 
@@ -246,7 +253,7 @@ final class DepotManager
      * @param AssetTransaction[] $bookings active bookings of the depot
      * @param int[]                 $heldIds  asset ids in the latest snapshot
      *
-     * @return array{upcoming: list<array{date: \DateTimeImmutable, asset: Asset, amount: int}>, months: list<array{month: \DateTimeImmutable, amount: int}>, total: int}
+     * @return array{upcoming: list<array{date: \DateTimeImmutable, asset: Asset, amount: int}>, total: int}
      */
     private function dividendForecast(array $bookings, array $heldIds): array
     {
@@ -265,23 +272,54 @@ final class DepotManager
         }
         usort($upcoming, static fn (array $a, array $b): int => $a['date'] <=> $b['date']);
 
-        $months = [];
-        $first = $today->modify('first day of this month');
-        for ($i = 0; $i < 12; ++$i) {
-            $month = $first->modify(sprintf('+%d months', $i));
-            $months[$month->format('Y-m')] = ['month' => $month, 'amount' => 0];
-        }
-        foreach ($upcoming as $item) {
-            $key = $item['date']->format('Y-m');
-            if (isset($months[$key])) {
-                $months[$key]['amount'] += $item['amount'];
+        return [
+            'upcoming' => $upcoming,
+            'total' => array_sum(array_column($upcoming, 'amount')),
+        ];
+    }
+
+    /**
+     * Dividends received per calendar year plus the estimate for the next one. The forecast has
+     * every recurring payment once, so it stands for any full year.
+     *
+     * @param AssetTransaction[] $bookings active bookings of the depot
+     *
+     * @return array{years: list<array{label: string, amount: int, estimate: bool}>, last12Months: int, growth: ?float, yieldOnCost: ?float}
+     */
+    private function dividends(array $bookings, int $forecast, ?int $cost): array
+    {
+        $today = new \DateTimeImmutable('today');
+        $yearAgo = $today->modify('-12 months');
+        $twoYearsAgo = $today->modify('-24 months');
+        $byYear = [];
+        $last = $before = 0;
+        foreach ($bookings as $booking) {
+            if (AssetTransactionType::DIVIDEND !== $booking->getType()) {
+                continue;
+            }
+            $year = (int) $booking->getDate()->format('Y');
+            $byYear[$year] = ($byYear[$year] ?? 0) + $booking->getAmount();
+            if ($booking->getDate() >= $yearAgo) {
+                $last += $booking->getAmount();
+            } elseif ($booking->getDate() >= $twoYearsAgo) {
+                $before += $booking->getAmount();
             }
         }
 
+        $years = [];
+        if ($byYear) {
+            $current = (int) $today->format('Y');
+            for ($year = max(min(array_keys($byYear)), $current - self::DIVIDEND_YEARS + 1); $year <= $current; ++$year) {
+                $years[] = ['label' => (string) $year, 'amount' => $byYear[$year] ?? 0, 'estimate' => false];
+            }
+            $years[] = ['label' => ($current + 1).'e', 'amount' => $forecast, 'estimate' => true];
+        }
+
         return [
-            'upcoming' => $upcoming,
-            'months' => array_values($months),
-            'total' => array_sum(array_column($upcoming, 'amount')),
+            'years' => $years,
+            'last12Months' => $last,
+            'growth' => $before > 0 ? ($last / $before - 1) * 100 : null,
+            'yieldOnCost' => $cost > 0 ? $forecast / $cost * 100 : null,
         ];
     }
 
@@ -466,17 +504,9 @@ final class DepotManager
 
     private function bookings(SubAccount $depot): array
     {
-        $all = $this->assetTransactionRepository->sumByType($depot);
-        $year = $this->assetTransactionRepository->sumByType($depot, new \DateTimeImmutable('-12 months midnight'));
-
         return [
             'latest' => $this->assetTransactionRepository->findLatest($depot, 12),
             'count' => $this->assetTransactionRepository->countActive($depot),
-            'bought' => $all['buy'],
-            'sold' => $all['sell'],
-            'netInvested' => $all['buy'] - $all['sell'],
-            'dividends' => $all['dividend'],
-            'dividends12m' => $year['dividend'],
             'clearingAccount' => $depot->getClearingAccount(),
         ];
     }

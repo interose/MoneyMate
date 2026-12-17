@@ -2,6 +2,7 @@
 
 namespace App\Tests\Controller;
 
+use App\Config\AssetTransactionType;
 use App\Config\AssetType;
 use App\Config\SubAccountUsage;
 use App\Entity\Asset;
@@ -81,8 +82,6 @@ class DepotControllerTest extends AppWebTestCase
         $crawler = $this->client->request('GET', '/depot/?account='.$depot->getId());
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('main', 'Net invested');
-        self::assertSelectorTextContains('main', '2.205,00 €');
         $bookings = $crawler->filter('section[aria-labelledby="bookings-h"]')->text();
         self::assertStringContainsString('+6,41 €', $bookings);
         self::assertStringContainsString('−2.205,00 €', $bookings);
@@ -245,10 +244,57 @@ class DepotControllerTest extends AppWebTestCase
 
         $crawler = $this->client->request('GET', '/depot/?account='.$depot->getId());
 
-        $card = $crawler->filter('section[aria-labelledby="fc-h"]')->text();
+        $card = $crawler->filter('section[aria-labelledby="div-h"]')->text();
         self::assertStringContainsString('6,41 €', $card, 'Microsoft is held: its payment comes again');
         self::assertStringNotContainsString('18,40', $card, 'Allianz was sold (not in the depot listing)');
-        self::assertStringContainsString('≈ 6,41 €', $card, 'payments older than 12 months are not projected');
+        self::assertSelectorTextContains('main', '≈ 0,53 € a month', 'payments older than 12 months are not projected');
+        self::assertStringContainsString('yield on cost 0,29 %', $card, '6,41 € of 2.205 €');
+    }
+
+    public function testDividendsPerYearLeaveOutIgnoredBookings(): void
+    {
+        $depot = $this->depot();
+        static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)], $depot);
+        $msft = $this->em->getRepository(Asset::class)->findOneBy(['isin' => 'US5949181045']);
+        $year = (int) date('Y');
+        foreach ([[$year - 2, 1000, false], [$year - 2, 2000, false], [$year - 2, 50000, true], [$year, 4000, false]] as [$y, $amount, $ignored]) {
+            $this->em->persist((new AssetTransaction())->setDepot($depot)->setAsset($msft)->setType(AssetTransactionType::DIVIDEND)
+                ->setDate(new \DateTimeImmutable($y.'-01-01'))->setAmount($amount)->setIgnored($ignored));
+        }
+        $this->em->flush();
+
+        $crawler = $this->client->request('GET', '/depot/?account='.$depot->getId());
+
+        self::assertSame(
+            ['30 '.($year - 2), '0 '.($year - 1), '40 '.$year, '40 '.($year + 1).'e'],
+            $crawler->filter('section[aria-labelledby="div-h"] ol li')->each(static fn ($li): string => $li->filter('span')->first()->text().' '.$li->filter('span')->last()->text()),
+        );
+    }
+
+    public function testDividendsCoverPartOfTheSpending(): void
+    {
+        $depot = $this->depot();
+        static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)], $depot);
+        $msft = $this->em->getRepository(Asset::class)->findOneBy(['isin' => 'US5949181045']);
+        $this->em->persist((new AssetTransaction())->setDepot($depot)->setAsset($msft)->setType(AssetTransactionType::DIVIDEND)
+            ->setDate(new \DateTimeImmutable('-1 month'))->setAmount(120000)); // 100 € a month
+        $giro = $this->data->subAccount($this->data->account('Giro bank'), 'DE11120300000000000077');
+        $this->data->setMain($giro);
+        $url = '/depot/?account='.$depot->getId();
+        $tile = fn (): string => $this->client->request('GET', $url)->filterXPath('//span[text()="Dividends cover"]/..')->text();
+
+        self::assertStringContainsString('— no spending on the main account', $tile());
+
+        $month = new \DateTime('first day of last month');
+        $this->data->transaction($giro, 'Internet', 4000, $this->data->category('Internet', $this->data->group('Internet')), $month);
+        $this->data->transaction($giro, 'Power', 9000, $this->data->category('Power', $this->data->group('Electricity')), $month);
+        $this->data->transaction($giro, 'Rent', 87000, $this->data->category('Rent', $this->data->group('Housing')), $month);
+        $this->data->transaction($giro, 'Now', 99900, null, new \DateTime('first day of this month')); // the running month is left out
+
+        $text = $tile();
+        self::assertStringContainsString('10,0 %', $text);
+        self::assertStringContainsString('1.000,00 € a month', $text);
+        self::assertStringContainsString('≈ Electricity (Ø 90,00 €)', $text, 'the biggest group that fits into 100 €');
     }
 
     public function testOverviewShowsTheDepotValue(): void

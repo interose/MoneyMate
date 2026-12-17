@@ -2,7 +2,6 @@
 
 namespace App\Repository;
 
-use App\Config\AssetTransactionType;
 use App\Entity\Asset;
 use App\Entity\AssetTransaction;
 use App\Entity\SubAccount;
@@ -43,30 +42,6 @@ class AssetTransactionRepository extends ServiceEntityRepository
     public function countActive(SubAccount $depot): int
     {
         return $this->count(['depot' => $depot, 'ignored' => false]);
-    }
-
-    /**
-     * @return array<string, int> cents per type value
-     */
-    public function sumByType(SubAccount $depot, ?\DateTimeImmutable $since = null): array
-    {
-        $qb = $this->createQueryBuilder('st')
-            ->select('st.type AS type', 'SUM(st.amount) AS total', 'COUNT(st.id) AS n')
-            ->andWhere('st.depot = :depot')
-            ->andWhere('st.ignored = false')
-            ->setParameter('depot', $depot)
-            ->groupBy('st.type');
-        if ($since) {
-            $qb->andWhere('st.date >= :since')->setParameter('since', $since->format('Y-m-d'));
-        }
-
-        $sums = array_fill_keys(array_map(static fn (AssetTransactionType $t): string => $t->value, AssetTransactionType::cases()), 0);
-        foreach ($qb->getQuery()->getArrayResult() as $row) {
-            $type = $row['type'] instanceof AssetTransactionType ? $row['type']->value : $row['type'];
-            $sums[$type] = (int) $row['total'];
-        }
-
-        return $sums;
     }
 
     /**
