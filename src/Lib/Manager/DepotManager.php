@@ -11,6 +11,7 @@ use App\Entity\StockChampion;
 use App\Entity\SubAccount;
 use App\Lib\Depot\HoldingValuator;
 use App\Lib\Depot\ReturnCalculator;
+use App\Lib\Depot\StockComposition;
 use App\Lib\Market\PriceUpdater;
 use App\Repository\AssetPriceRepository;
 use App\Repository\AssetRepository;
@@ -87,7 +88,7 @@ final class DepotManager
             + ['dividend' => $dividends[$s->getAsset()->getId()] ?? null]
             + $this->returns($byAsset[$s->getAsset()->getId()] ?? [], $values[$s->getAsset()->getId()]['value'], $this->cost($s)), $snapshots);
         usort($positions, static fn (array $a, array $b): int => $b['value'] <=> $a['value']);
-        // place by value: the colour of a position in the allocation ring and in the table
+        // place by value: keeps the colour of a position when the table is sorted
         foreach ($positions as $rank => $position) {
             $positions[$rank]['rank'] = $rank;
         }
@@ -112,7 +113,7 @@ final class DepotManager
             'missingCost' => count($positions) - count($withCost),
             'previousDate' => $previous['date'] ?? null,
             'change' => $previous ? $total - $previous['value'] : null,
-            'allocation' => $this->allocationByType($positions, $total),
+            'composition' => StockComposition::build($positions),
             'bookings' => $this->bookings($depot),
             'returns' => $returns = $this->returns($bookings, $total, $withCost ? $cost : null),
             'benchmark' => $returns['complete'] ? $this->benchmark($bookings, $total) : null,
@@ -138,6 +139,24 @@ final class DepotManager
         });
 
         return $positions;
+    }
+
+    /**
+     * Assets in the latest bank listing of any depot.
+     *
+     * @return list<Asset>
+     */
+    public function getHeldAssets(): array
+    {
+        $assets = [];
+        foreach ($this->getDepots() as $depot) {
+            $date = $this->snapshotRepository->findLatestDate($depot);
+            foreach ($date ? $this->snapshotRepository->findForDay($depot, $date) : [] as $snapshot) {
+                $assets[$snapshot->getAsset()->getId()] = $snapshot->getAsset();
+            }
+        }
+
+        return array_values($assets);
     }
 
     /**
@@ -485,25 +504,6 @@ final class DepotManager
             'weight' => $total > 0 ? $value / $total * 100 : 0.0,
             'recommendation' => $champion?->getComment() ?: null,
         ];
-    }
-
-    /**
-     * @return array<int, array{label: string, value: int, weight: float}> largest first
-     */
-    private function allocationByType(array $positions, int $total): array
-    {
-        $groups = [];
-        foreach ($positions as $position) {
-            $label = $position['asset']->getType()->label();
-            $groups[$label] = ($groups[$label] ?? 0) + $position['value'];
-        }
-        arsort($groups);
-
-        return array_map(
-            static fn (string $label, int $value): array => ['label' => $label, 'value' => $value, 'weight' => $total > 0 ? $value / $total * 100 : 0.0],
-            array_keys($groups),
-            $groups,
-        );
     }
 
     /**

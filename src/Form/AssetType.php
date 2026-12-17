@@ -5,6 +5,8 @@ namespace App\Form;
 use App\Config\AssetType as AssetClass;
 use App\Entity\Asset;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
+use Symfony\Component\Form\Extension\Core\Type\CountryType;
 use Symfony\Component\Form\Extension\Core\Type\EnumType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -14,13 +16,21 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\Regex;
 
 /**
- * Name, asset class and price symbol of an asset, for when the bank's name is cryptic (the
+ * Name, asset class, price symbol, country and sector of an asset, for when the bank's name is cryptic (the
  * class is guessed from it) or the price service finds no symbol by ISIN.
  */
 class AssetType extends AbstractType
 {
+    /** As Yahoo Finance names them */
+    private const SECTORS = [
+        'Basic Materials', 'Communication Services', 'Consumer Cyclical', 'Consumer Defensive', 'Energy', 'Financial Services',
+        'Healthcare', 'Industrials', 'Real Estate', 'Technology', 'Utilities',
+    ];
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        $sectors = array_unique([...self::SECTORS, ...array_filter([$builder->getData()?->getSector()])]);
+
         $builder
             ->add('name', TextType::class, [
                 'label' => 'Name',
@@ -36,6 +46,18 @@ class AssetType extends AbstractType
                 'label' => 'Price symbol (Yahoo Finance)',
                 'required' => false,
                 'constraints' => [new Regex('/^[A-Za-z0-9.\-^=]{1,24}$/', 'Only the symbol, e.g. ABEA.DE')],
+            ])
+            ->add('country', CountryType::class, [
+                'label' => 'Country',
+                'required' => false,
+                'placeholder' => 'Unknown',
+                'choice_translation_locale' => 'en',
+            ])
+            ->add('sector', ChoiceType::class, [
+                'label' => 'Sector',
+                'required' => false,
+                'placeholder' => 'Unknown',
+                'choices' => array_combine($sectors, $sectors),
             ])
         ;
     }

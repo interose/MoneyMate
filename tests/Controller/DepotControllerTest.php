@@ -61,8 +61,11 @@ class DepotControllerTest extends AppWebTestCase
         self::assertSelectorTextContains('main', '1 without acquisition price');
         self::assertStringContainsString('84,1 %', $rows->eq(0)->text(), 'weight');
         self::assertSelectorNotExists('[data-controller="depot-chart"]', 'the value chart is gone');
-        self::assertStringContainsString('84,1 %', $crawler->filter('[data-panel="positions"] li')->eq(0)->text());
-        self::assertStringContainsString('ETF', $crawler->filter('[data-panel="type"] li')->eq(0)->text());
+        $composition = $crawler->filter('section[aria-labelledby="comp-h"]');
+        self::assertStringContainsString('Unknown', $composition->filter('[data-panel="country"] li')->eq(0)->text());
+        self::assertSame('/depot/'.$depot->getId().'/position/US5949181045/edit', $composition->filter('[data-panel="country"] a')->attr('href'));
+        self::assertStringContainsString('Stocks only (15,9 % of the depot) · ETFs and funds (84,1 %)', $composition->text());
+        self::assertStringNotContainsString('Vanguard', $composition->text());
     }
 
     public function testRecognizedBookingsFeedInvestedAndDividends(): void
@@ -126,7 +129,6 @@ class DepotControllerTest extends AppWebTestCase
         self::assertCount(1, $active);
         self::assertStringContainsString('Gain', $active->text());
         self::assertSame('/depot/?account='.$depot->getId().'&sort=gain&dir=desc', $active->filter('a')->attr('href'), 'keeps the depot, turns the direction');
-        self::assertStringContainsString('Vanguard', $crawler->filter('[data-panel="positions"] li')->eq(0)->text(), 'the allocation stays by value');
     }
 
     public function testDepotSettingsOfferTheClearingAccount(): void
@@ -375,6 +377,22 @@ class DepotControllerTest extends AppWebTestCase
 
         $importer->import([$holding], $this->reload($depot));
         self::assertSame(AssetType::ETF, $this->em->getRepository(Asset::class)->findOneBy(['isin' => 'IE00B8GKDB10'])->getType());
+    }
+
+    public function testCountryAndSectorAreEditable(): void
+    {
+        $depot = $this->depot();
+        static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)], $depot);
+
+        $crawler = $this->client->request('GET', '/depot/'.$depot->getId().'/position/US5949181045/edit');
+        $this->client->submit($crawler->selectButton('Save')->form(['asset[country]' => 'US', 'asset[sector]' => 'Technology']));
+
+        self::assertResponseRedirects();
+        $crawler = $this->client->request('GET', '/depot/?account='.$depot->getId());
+        self::assertStringContainsString('United States', $crawler->filter('[data-panel="country"] li')->text());
+        self::assertStringContainsString('Technology', $crawler->filter('[data-panel="sector"] li')->text());
+        self::assertStringContainsString('USD', $crawler->filter('[data-panel="currency"] li')->text());
+        self::assertStringContainsString('100,0 %', $crawler->filter('[data-panel="currency"] li')->text());
     }
 
     public function testUnknownPositionIsNotFound(): void

@@ -2,6 +2,7 @@
 
 namespace App\Lib\Market;
 
+use App\Lib\Depot\Country;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
@@ -15,11 +16,13 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * Search and chart answer plain requests. Requests are spaced out; when Yahoo answers 401/429
  * anyway, the request is repeated once after a pause, then with a browser-like session (the cookie
  * from fc.yahoo.com and the matching "crumb", cached for a few hours) if Yahoo hands one out.
+ * Company profiles are only answered with such a session.
  */
 final class YahooPriceProvider implements PriceProvider
 {
     private const SEARCH = 'https://query2.finance.yahoo.com/v1/finance/search';
     private const CHART = 'https://query1.finance.yahoo.com/v8/finance/chart/';
+    private const SUMMARY = 'https://query1.finance.yahoo.com/v10/finance/quoteSummary/';
     private const COOKIE_URL = 'https://fc.yahoo.com';
     private const CRUMB_URL = 'https://query1.finance.yahoo.com/v1/test/getcrumb';
     private const USER_AGENT = 'Mozilla/5.0';
@@ -76,6 +79,41 @@ final class YahooPriceProvider implements PriceProvider
         }
 
         return ['currency' => $result['meta']['currency'] ?? null, 'closes' => $closes];
+    }
+
+    public function profile(string $symbol): ?array
+    {
+        foreach ([false, true] as $renew) {
+            $session = $this->session($renew);
+            $this->pause(self::MIN_INTERVAL_US);
+            try {
+                $response = $this->client->request('GET', self::SUMMARY.rawurlencode($symbol), [
+                    'query' => ['modules' => 'assetProfile', 'crumb' => $session['crumb']],
+                    'headers' => ['User-Agent' => self::USER_AGENT, 'Cookie' => $session['cookie']],
+                    'timeout' => 15,
+                ]);
+                $status = $response->getStatusCode();
+                if (404 === $status) {
+                    return null;
+                }
+                if (in_array($status, [401, 403], true)) {
+                    continue; // the session expired: once more with a new one
+                }
+                if (429 === $status) {
+                    break;
+                }
+                $profile = $response->toArray()['quoteSummary']['result'][0]['assetProfile'] ?? null;
+            } catch (ExceptionInterface $e) {
+                throw new PriceProviderException(sprintf('Profile of %s failed: %s', $symbol, $e->getMessage()), 0, $e);
+            }
+
+            return is_array($profile) ? [
+                'country' => Country::fromName((string) ($profile['country'] ?? '')),
+                'sector' => mb_substr(trim((string) ($profile['sector'] ?? '')), 0, 64) ?: null,
+            ] : null;
+        }
+
+        throw new PriceProviderException(sprintf('Profile of %s failed: Yahoo refuses requests for now (HTTP %d)', $symbol, $status), $status);
     }
 
     /**

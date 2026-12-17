@@ -3,8 +3,8 @@
 namespace App\Lib\Market;
 
 /**
- * Source of daily closing prices. The only implementation so far is Yahoo Finance; another
- * provider (e.g. EODHD) only has to implement these two methods.
+ * Source of daily closing prices and company profiles. The only implementation so far is Yahoo Finance; another
+ * provider (e.g. EODHD) only has to implement these methods.
  */
 interface PriceProvider
 {
@@ -23,4 +23,13 @@ interface PriceProvider
      * @throws PriceProviderException when the provider can't be reached or knows no such symbol
      */
     public function history(string $symbol, \DateTimeImmutable $from): array;
+
+    /**
+     * Country (ISO code) and sector of a company; null when the provider has no profile for the symbol.
+     *
+     * @return array{country: ?string, sector: ?string}|null
+     *
+     * @throws PriceProviderException when the provider can't be reached or refuses to answer
+     */
+    public function profile(string $symbol): ?array;
 }

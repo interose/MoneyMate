@@ -80,7 +80,7 @@ class DepotController extends AbstractController
     }
 
     /**
-     * Name, class and price symbol of an asset (modal on the position page). A new symbol drops the
+     * Name, class, price symbol, country and sector of an asset (modal on the position page). A new symbol drops the
      * prices of the old one; the next price update loads the history again.
      */
     #[Route('/{id}/position/{isin}/edit', name: 'app_depot_asset_edit', methods: ['GET', 'POST'], requirements: ['isin' => '[A-Z]{2}[A-Z0-9]{9}[0-9]'])]
@@ -99,7 +99,7 @@ class DepotController extends AbstractController
             $asset->setTicker($ticker);
             if ($ticker !== $oldTicker) {
                 $priceRepository->removeFor($asset);
-                $asset->setPriceCurrency(null)->setTickerCheckedAt($ticker ? new \DateTimeImmutable() : null);
+                $asset->setPriceCurrency(null)->setTickerCheckedAt($ticker ? new \DateTimeImmutable() : null)->setProfileCheckedAt(null);
             }
             $entityManager->flush();
             $this->addFlash('success', $ticker !== $oldTicker && $ticker ? 'Saved. “Update prices” loads the prices for '.$ticker.'.' : 'Saved.');

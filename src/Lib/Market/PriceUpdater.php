@@ -2,6 +2,7 @@
 
 namespace App\Lib\Market;
 
+use App\Config\AssetType;
 use App\Entity\Asset;
 use App\Lib\Depot\AssetResolver;
 use App\Lib\Manager\DepotManager;
@@ -25,6 +26,7 @@ final class PriceUpdater
     private const DEFAULT_HISTORY = '-1 year';
     /** Days before the last stored close that are loaded again */
     private const OVERLAP_DAYS = 7;
+    private const PROFILE_RETRY_DAYS = 30;
 
     public function __construct(
         private readonly PriceProvider $provider,
@@ -84,8 +86,41 @@ final class PriceUpdater
                 $stats['rateLimited'] = 429 === $e->getCode();
             }
         }
+        if (!$stats['rateLimited']) {
+            $this->updateProfiles($this->depotManager->getHeldAssets());
+        }
 
         return $stats;
+    }
+
+    /**
+     * Country and sector of the stocks held now, asked once per stock (again after a month while
+     * something is missing). Values that are already there stay, they may be entered by hand.
+     * Nice to have only: when the provider refuses, the rest waits for the next run.
+     *
+     * @param Asset[] $assets
+     */
+    private function updateProfiles(array $assets): void
+    {
+        $retry = new \DateTimeImmutable(sprintf('-%d days', self::PROFILE_RETRY_DAYS));
+        foreach ($assets as $asset) {
+            if (AssetType::STOCK !== $asset->getType() || null === $asset->getTicker()
+                || ($asset->getCountry() && $asset->getSector())
+                || ($asset->getProfileCheckedAt() && $asset->getProfileCheckedAt() > $retry)) {
+                continue;
+            }
+            try {
+                $profile = $this->provider->profile($asset->getTicker());
+            } catch (PriceProviderException $e) {
+                $this->logger->warning('Company profiles skipped: {message}', ['message' => $e->getMessage()]);
+
+                return;
+            }
+            $asset->setCountry($asset->getCountry() ?? $profile['country'] ?? null)
+                ->setSector($asset->getSector() ?? $profile['sector'] ?? null)
+                ->setProfileCheckedAt(new \DateTimeImmutable());
+            $this->entityManager->flush();
+        }
     }
 
     /**

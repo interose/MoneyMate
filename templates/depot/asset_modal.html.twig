@@ -11,6 +11,11 @@
                 {{ ui.field(form.name, {attr: {autofocus: true}}) }}
                 {{ ui.select(form.type) }}
                 {{ ui.field(form.ticker, {mono: true, attr: {placeholder: 'e.g. ABEA.DE'}, help: 'Found by ISIN when empty. If the price service finds none, look the asset up on finance.yahoo.com and enter its symbol, preferably a German listing (.DE, .F) so prices are in euros.'}) }}
+                <div class="grid grid-cols-2 gap-4">
+                    {{ ui.select(form.country) }}
+                    {{ ui.select(form.sector) }}
+                </div>
+                <p class="mm-help">Country and sector are used for single stocks only. “Update prices” fills in what is empty and never changes what you enter here.</p>
             </div>
             <twig:block name="footer">
                 <twig:Ui:Button variant="secondary" data-action="mdl#close">Cancel</twig:Ui:Button>

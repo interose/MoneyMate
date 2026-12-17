@@ -112,6 +112,41 @@ class YahooPriceProviderTest extends TestCase
         $provider->history('XXX.DE', new \DateTimeImmutable('-1 month'));
     }
 
+    public function testProfileWithSessionMapsTheCountry(): void
+    {
+        $provider = $this->provider([
+            ...$this->session(),
+            new JsonMockResponse(['quoteSummary' => ['result' => [['assetProfile' => ['country' => 'United States', 'sector' => 'Technology', 'industry' => 'Semiconductors']]], 'error' => null]]),
+            new JsonMockResponse(['quoteSummary' => ['result' => [['assetProfile' => ['country' => 'Atlantis']]], 'error' => null]]),
+            new MockResponse('{"quoteSummary":{"result":null,"error":{"code":"Not Found"}}}', ['http_code' => 404]),
+        ], $sent);
+
+        self::assertSame(['country' => 'US', 'sector' => 'Technology'], $provider->profile('NVDA'));
+        self::assertStringContainsString('/quoteSummary/NVDA?modules=assetProfile&crumb=abc123', $this->requests[2][1]);
+        self::assertContains('Cookie: A3=session', $sent[2]);
+        self::assertSame(['country' => null, 'sector' => null], $provider->profile('XXX'), 'the session is reused, an unknown country stays empty');
+        self::assertNull($provider->profile('NONE'));
+        self::assertCount(5, $this->requests);
+    }
+
+    public function testProfileRenewsAnExpiredSessionOnceThenGivesUp(): void
+    {
+        $denied = static fn () => new MockResponse('', ['http_code' => 401]);
+        $provider = $this->provider([...$this->session(), $denied(), ...$this->session(), $denied()]);
+
+        $this->expectException(PriceProviderException::class);
+        $this->expectExceptionMessage('HTTP 401');
+        $provider->profile('NVDA');
+    }
+
+    /**
+     * @return MockResponse[]
+     */
+    private function session(): array
+    {
+        return [new MockResponse('', ['http_code' => 404, 'response_headers' => ['set-cookie' => 'A3=session; Path=/']]), new MockResponse('abc123')];
+    }
+
     /**
      * @param MockResponse[] $responses in the order of the requests
      */

@@ -42,6 +42,17 @@ class Asset
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $tickerCheckedAt = null;
 
+    /** Country of the company (ISO 3166-1 alpha-2), only looked up for stocks */
+    #[ORM\Column(length: 2, nullable: true)]
+    private ?string $country = null;
+
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $sector = null;
+
+    /** Last lookup of country and sector, also when there was none */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $profileCheckedAt = null;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -127,6 +138,42 @@ class Asset
     public function setTickerCheckedAt(?\DateTimeImmutable $tickerCheckedAt): static
     {
         $this->tickerCheckedAt = $tickerCheckedAt;
+
+        return $this;
+    }
+
+    public function getCountry(): ?string
+    {
+        return $this->country;
+    }
+
+    public function setCountry(?string $country): static
+    {
+        $this->country = $country;
+
+        return $this;
+    }
+
+    public function getSector(): ?string
+    {
+        return $this->sector;
+    }
+
+    public function setSector(?string $sector): static
+    {
+        $this->sector = $sector;
+
+        return $this;
+    }
+
+    public function getProfileCheckedAt(): ?\DateTimeImmutable
+    {
+        return $this->profileCheckedAt;
+    }
+
+    public function setProfileCheckedAt(?\DateTimeImmutable $profileCheckedAt): static
+    {
+        $this->profileCheckedAt = $profileCheckedAt;
 
         return $this;
     }

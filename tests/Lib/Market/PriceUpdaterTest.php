@@ -8,6 +8,7 @@ use App\Lib\Depot\AssetResolver;
 use App\Lib\Depot\HoldingImporter;
 use App\Lib\Manager\DepotManager;
 use App\Lib\Market\PriceProvider;
+use App\Lib\Market\PriceProviderException;
 use App\Lib\Market\PriceUpdater;
 use App\Repository\AssetPriceRepository;
 use App\Repository\AssetRepository;
@@ -80,6 +81,43 @@ class PriceUpdaterTest extends AppWebTestCase
         self::assertSame(1, $provider->lookups['US5949181045']);
     }
 
+    public function testProfilesFillOnlyEmptyFieldsOfStocksOnce(): void
+    {
+        $depot = $this->data->subAccount($this->data->account(), 'DE11120300000000000001', SubAccountUsage::DEPOT);
+        static::getContainer()->get(HoldingImporter::class)->import([
+            TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00),
+            TestData::holding('DE0008404005', '840400', 'Allianz', 5, 300.00, 245.00),
+            TestData::holding('IE00BK5BQT80', 'A2PKXG', 'Vanguard FTSE All-World UCITS ETF', 5, 100.00, 90.00),
+        ], $depot);
+        $assets = $this->em->getRepository(Asset::class);
+        $assets->findOneBy(['isin' => 'DE0008404005'])->setSector('By hand');
+        $this->em->flush();
+        $provider = new FakePriceProvider(['US5949181045' => 'MSF.DE', 'DE0008404005' => 'ALV.DE', 'IE00BK5BQT80' => 'VWCE.DE', PriceUpdater::BENCHMARK_ISIN => 'EUNL.DE']);
+        $provider->profiles = ['MSF.DE' => null, 'ALV.DE' => ['country' => 'DE', 'sector' => 'Financial Services']];
+
+        $this->updater($provider)->updateAll();
+        $this->updater($provider)->updateAll();
+
+        self::assertEqualsCanonicalizing(['MSF.DE', 'ALV.DE'], $provider->profileRequests, 'stocks only, each once');
+        self::assertSame('DE', $assets->findOneBy(['isin' => 'DE0008404005'])->getCountry());
+        self::assertSame('By hand', $assets->findOneBy(['isin' => 'DE0008404005'])->getSector());
+        self::assertNull($assets->findOneBy(['isin' => 'US5949181045'])->getCountry());
+    }
+
+    public function testRefusedProfilesDontFailTheRun(): void
+    {
+        $depot = $this->data->subAccount($this->data->account(), 'DE11120300000000000001', SubAccountUsage::DEPOT);
+        static::getContainer()->get(HoldingImporter::class)->import([TestData::holding('US5949181045', '870747', 'Microsoft', 9, 452.30, 245.00)], $depot);
+        $provider = new FakePriceProvider(['US5949181045' => 'MSF.DE', PriceUpdater::BENCHMARK_ISIN => 'EUNL.DE']);
+        $provider->profilesRefused = true;
+
+        $stats = $this->updater($provider)->updateAll();
+
+        self::assertSame(2, $stats['assets']);
+        self::assertSame([], $stats['failed']);
+        self::assertNull($this->em->getRepository(Asset::class)->findOneBy(['isin' => 'US5949181045'])->getProfileCheckedAt(), 'asked again next time');
+    }
+
     private function updater(PriceProvider $provider): PriceUpdater
     {
         $c = static::getContainer();
@@ -96,6 +134,9 @@ final class FakePriceProvider implements PriceProvider
 {
     public array $lookups = [];
     public array $requests = [];
+    public array $profiles = [];
+    public array $profileRequests = [];
+    public bool $profilesRefused = false;
 
     public function __construct(private readonly array $symbols)
     {
@@ -106,6 +147,16 @@ final class FakePriceProvider implements PriceProvider
         $this->lookups[$isin] = ($this->lookups[$isin] ?? 0) + 1;
 
         return isset($this->symbols[$isin]) ? ['symbol' => $this->symbols[$isin], 'exchange' => 'GER'] : null;
+    }
+
+    public function profile(string $symbol): ?array
+    {
+        $this->profileRequests[] = $symbol;
+        if ($this->profilesRefused) {
+            throw new PriceProviderException('refused', 429);
+        }
+
+        return $this->profiles[$symbol] ?? null;
     }
 
     public function history(string $symbol, \DateTimeImmutable $from): array

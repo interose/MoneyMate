@@ -4,27 +4,8 @@
 
 {% macro irrReason(reason) %}{{ {incomplete: 'bookings incomplete', short: 'less than 90 days', none: 'no bookings yet'}[reason] ?? '' }}{% endmacro %}
 {% macro pct(value, sign = false) %}{% if value is null %}—{% else %}{{ sign ? (value < 0 ? '−' : '+') : (value < 0 ? '−' : '') }}{{ value|abs|number_format(1, ',', '.') }} %{% endif %}{% endmacro %}
-{# Ring (circumference 100, so a dash is a percentage) with its legend; slices: label, weight, color #}
-{% macro ring(slices, label) %}
-{% import _self as f %}
-<svg class="w-[150px] h-[150px] shrink-0 -rotate-90" viewBox="0 0 42 42" fill="none" stroke-width="6" role="img" aria-label="{{ label }}">
-    <circle cx="21" cy="21" r="15.915" class="stroke-mm-surface-2"/>
-    {% set offset = 0 %}
-    {% for s in slices %}
-        <circle cx="21" cy="21" r="15.915" pathLength="100" stroke="{{ s.color }}" stroke-dasharray="{{ s.weight|round(2) }} {{ (100 - s.weight)|round(2) }}" stroke-dashoffset="{{ -offset|round(2) }}"><title>{{ s.label }} · {{ f.pct(s.weight) }}</title></circle>
-        {% set offset = offset + s.weight %}
-    {% endfor %}
-</svg>
-<ul class="flex-1 min-w-0 max-h-full overflow-y-auto flex flex-col gap-1.5 pr-1 [scrollbar-width:thin] [scrollbar-color:rgb(var(--mm-border-strong))_transparent]">
-    {% for s in slices %}
-        <li class="flex items-center gap-2 text-xs">
-            <span class="w-2 h-2 rounded-sm shrink-0" style="background: {{ s.color }}"></span>
-            <span class="flex-1 truncate" title="{{ s.label }}">{{ s.label }}</span>
-            <span class="font-num text-[11.5px] whitespace-nowrap">{{ f.pct(s.weight) }}</span>
-        </li>
-    {% endfor %}
-</ul>
-{% endmacro %}
+{# First word of the bank's name, two when it is very short ("L OREAL") #}
+{% macro short(asset) %}{% set words = asset.name|split(' ')|filter(w => w != '') %}{{ words|first|length > 2 ? words|first : words|slice(0, 2)|join(' ') }}{% endmacro %}
 
 {# Sortable column head of the positions; options: num, title, first (direction of the first click, default desc) #}
 {% macro sortHead(sort, depot, key, label, options = {}) %}
@@ -137,24 +118,45 @@
         </div>
 
         <div class="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3">
-            {% set views = {
-                positions: {label: 'Positions', slices: data.positions|map((p, i) => {label: p.asset.name, weight: p.weight, color: palette[i % 12]})},
-                type: {label: 'Asset class', slices: data.allocation|map((a, i) => {label: a.label, weight: a.weight, color: palette[i % 12]})},
-            } %}
-            <section aria-labelledby="alloc-h" data-controller="tabs" class="flex flex-col gap-3 p-4 rounded-lg border border-mm-border bg-mm-surface min-w-0">
+            {% set comp = data.composition %}
+            <section aria-labelledby="comp-h" data-controller="tabs" class="flex flex-col gap-3 p-4 rounded-lg border border-mm-border bg-mm-surface min-w-0">
                 <div class="flex items-center">
-                    <h2 id="alloc-h" class="text-[13.5px] font-semibold">Allocation</h2>
-                    <div class="mm-segmented ml-auto" role="group" aria-label="Allocation by">
-                        {% for key, view in views %}
-                            <button type="button" data-tabs-target="tab" data-action="tabs#show" data-tabs-panel-param="{{ key }}" aria-pressed="{{ loop.first ? 'true' : 'false' }}">{{ view.label }}</button>
+                    <h2 id="comp-h" class="text-[13.5px] font-semibold">Stocks by</h2>
+                    <div class="mm-segmented ml-2" role="group" aria-labelledby="comp-h">
+                        {% for key in comp.views|keys %}
+                            <button type="button" data-tabs-target="tab" data-action="tabs#show" data-tabs-panel-param="{{ key }}" aria-pressed="{{ loop.first ? 'true' : 'false' }}">{{ key|capitalize }}</button>
                         {% endfor %}
                     </div>
                 </div>
-                {% for key, view in views %}
-                    <div data-tabs-target="panel" data-panel="{{ key }}" class="h-[300px] flex items-center gap-[18px] [&[hidden]]:hidden"{{ loop.first ? '' : ' hidden' }}>
-                        {{ f.ring(view.slices, 'Allocation by ' ~ view.label|lower) }}
-                    </div>
-                {% endfor %}
+                {% if comp.stocks == 0 %}
+                    <p class="text-[12.5px] text-mm-muted">No single stocks in this depot.</p>
+                {% else %}
+                    {% for key, groups in comp.views %}
+                        {% set group_max = max(groups|map(g => g.weight)) %}
+                        <ul data-tabs-target="panel" data-panel="{{ key }}" class="flex flex-col gap-[9px] [&[hidden]]:hidden"{{ loop.first ? '' : ' hidden' }}>
+                            {% for g in groups %}
+                                <li class="flex flex-col gap-1">
+                                    <span class="flex items-center gap-3 text-[12.5px]">
+                                        <span class="shrink-0">{{ g.label }}</span>
+                                        <span class="flex-1 min-w-0 truncate text-right text-[11.5px] text-mm-muted" title="{{ g.assets|map(a => a.name)|join(', ') }}">
+                                            {%- if g.kind == 'unknown' -%}
+                                                {% for a in g.assets %}<a href="{{ path('app_depot_asset_edit', {id: depot.id, isin: a.isin}) }}" data-turbo-frame="mdl" class="text-mm-accent hover:underline" aria-label="Edit {{ a.name }}">{{ f.short(a) }}</a>{{ loop.last ? '' : ', ' }}{% endfor %}
+                                            {%- else -%}
+                                                {% for a in g.assets %}{{ f.short(a) }}{{ loop.last ? '' : ', ' }}{% endfor %}
+                                            {%- endif -%}
+                                        </span>
+                                        <span class="w-[52px] shrink-0 text-right font-num text-[11.5px] whitespace-nowrap">{{ f.pct(g.weight) }}</span>
+                                    </span>
+                                    <span class="block h-[5px] rounded-sm bg-mm-surface-2 overflow-hidden" aria-hidden="true"><span class="block h-[5px] {{ g.kind == 'group' ? '' : 'bg-mm-muted/50' }}" style="width: {{ (g.weight / group_max * 100)|round }}%{{ g.kind == 'group' ? '; background: ' ~ palette[loop.index0] }}"></span></span>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% endfor %}
+                    <p class="mt-auto text-[11.5px] leading-4 text-mm-muted">
+                        Stocks only ({{ f.pct(comp.stockShare) }} of the depot){% if comp.funds %} · ETFs and funds ({{ f.pct(comp.fundShare) }}) are diversified themselves and left out{% endif %}.<br>
+                        Largest single stock {{ f.short(comp.largest.asset) }} <span class="font-num text-mm-text">{{ f.pct(comp.largest.weight) }}</span> of the depot · {{ comp.stocks }} {{ comp.stocks == 1 ? 'stock' : 'stocks' }} · {{ comp.funds }} {{ comp.funds == 1 ? 'ETF/fund' : 'ETFs/funds' }}
+                    </p>
+                {% endif %}
             </section>
 
             {% set fc = data.forecast %}
