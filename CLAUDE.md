@@ -95,6 +95,7 @@ Flow:
 - Country and sector of stocks (`Asset::$country` ISO code, `$sector`): `PriceUpdater::updateProfiles()` asks `PriceProvider::profile()` (Yahoo `assetProfile`, needs the cookie+crumb session) for held stocks at the end of `updateAll()`, fills only empty fields and never fails the run; editable in the asset dialog. `StockComposition` groups the single stocks (no ETFs/funds) for the card "Stocks by"; the currency comes from the country (`Country::currency()`), not from the listing.
 - `HouseholdAverage` (`src/Lib/Transaction`): average income, spending and saving per month of the main account (last 12 full months). Categories with `Category::$savings` (switch on the Categories page) are money put aside and left out of income and spending here; the Overview still counts them.
 - `DividendCoverage`: expected dividends against that average spending and the biggest category group they pay for.
+- Goal & planning `/depot/plan` (`PlanManager`, `PlanType`, `plan_chart_controller.js`): assumptions are settings (`SETTING_PLAN_*`, cents/percent as strings, empty saving = Ø buys − sells of 12 months); `PlanningCalculator` is pure arithmetic (goal = gap × 12 / withdrawal rate, projection to 2050 at 3/5/7 %). It also feeds the goal tile of the Depot page. `Asset::$ter` (percent per year) is entered by hand. Keep the note "calculator, not investment advice".
 - Bookings page `/depot/{id}/bookings` (`DepotBookingController`, `DepotBookingManager`): add, edit, ignore/restore.
 
 

@@ -6,12 +6,14 @@ use App\Config\SubAccountUsage;
 use App\Entity\Account;
 use App\Entity\SubAccount;
 use App\Form\AssetType;
+use App\Form\PlanType;
 use App\Lib\Depot\BookingMatcher;
 use App\Lib\Depot\HoldingImporter;
 use App\Lib\FinTs\FinTsOperation;
 use App\Lib\FinTs\FinTsSymfonyAdapter;
 use App\Lib\FinTs\TanRequiredException;
 use App\Lib\Manager\DepotManager;
+use App\Lib\Manager\PlanManager;
 use App\Lib\Manager\SettingsManager;
 use App\Lib\Market\PriceUpdater;
 use App\Lib\Transaction\ImportHandler;
@@ -34,6 +36,7 @@ class DepotController extends AbstractController
     #[Route('/', name: 'app_depot_index', methods: ['GET'])]
     public function index(
         DepotManager $depotManager,
+        PlanManager $planManager,
         #[MapQueryParameter] ?int $account = null,
         #[MapQueryParameter] string $sort = 'value',
         #[MapQueryParameter] string $dir = 'desc',
@@ -44,14 +47,45 @@ class DepotController extends AbstractController
         }
         $dir = 'asc' === $dir ? 'asc' : 'desc';
         $depots = $depotManager->getDepots();
-        $selected = array_filter($depots, static fn (SubAccount $d): bool => $d->getId() === $account);
-        $depot = reset($selected) ?: ($depots[0] ?? null);
+        $depot = $this->select($depots, $account);
+        $data = $depot ? $depotManager->build($depot, $sort, $dir) : null;
 
         return $this->render('depot/index.html.twig', [
             'depots' => $depots,
             'depot' => $depot,
-            'data' => $depot ? $depotManager->build($depot, $sort, $dir) : null,
+            'data' => $data,
+            'plan' => $data && $data['date'] ? $planManager->build($data) : null,
             'sort' => ['key' => $sort, 'dir' => $dir],
+        ]);
+    }
+
+    /**
+     * "Goal & planning": the assumptions are settings, everything else is calculated from them.
+     */
+    #[Route('/plan', name: 'app_depot_plan', methods: ['GET', 'POST'])]
+    public function plan(Request $request, DepotManager $depotManager, PlanManager $planManager, #[MapQueryParameter] ?int $account = null): Response
+    {
+        $depot = $this->select($depotManager->getDepots(), $account);
+        $data = $depot ? $depotManager->build($depot) : null;
+        if (!$data || !$data['date']) {
+            return $this->redirectToRoute('app_depot_index', $depot ? ['account' => $depot->getId()] : []);
+        }
+
+        $form = $this->createForm(PlanType::class, $planManager->getAssumptions());
+        $form->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid()) {
+            $planManager->saveAssumptions($form->getData());
+
+            return $this->redirectToRoute('app_depot_plan', ['account' => $depot->getId()], Response::HTTP_SEE_OTHER);
+        }
+        $plan = $planManager->build($data);
+
+        return $this->render('depot/plan.html.twig', [
+            'depot' => $depot,
+            'data' => $data,
+            'form' => $form,
+            'plan' => $plan,
+            'standing' => $planManager->standing($data, $plan['savings']),
         ]);
     }
 
@@ -202,6 +236,22 @@ class DepotController extends AbstractController
         }
 
         return $this->redirectToRoute('app_depot_index', ['account' => $subAccount->getId()]);
+    }
+
+    /**
+     * The depot asked for, otherwise the first one.
+     *
+     * @param SubAccount[] $depots
+     */
+    private function select(array $depots, ?int $id): ?SubAccount
+    {
+        foreach ($depots as $depot) {
+            if ($depot->getId() === $id) {
+                return $depot;
+            }
+        }
+
+        return $depots[0] ?? null;
     }
 
     private function assertDepot(SubAccount $subAccount): void

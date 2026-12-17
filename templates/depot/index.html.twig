@@ -40,6 +40,9 @@
                 {% endfor %}
             </nav>
         {% endif %}
+        {% if depot and data.date %}
+            <twig:Ui:Button variant="secondary" href="{{ path('app_depot_plan', {account: depot.id}) }}">Goal & planning</twig:Ui:Button>
+        {% endif %}
         {% if depot %}
             <form method="post" action="{{ path('app_depot_prices') }}">
                 <input type="hidden" name="_token" value="{{ csrf_token('depot-prices') }}">
@@ -110,6 +113,7 @@
                 {% import 'depot/index.html.twig' as f %}
                 <span class="text-[12px] text-mm-muted">{% if data.gain is null %}no acquisition prices{% else %}<span class="font-num {{ data.gain >= 0 ? 'text-mm-income' : 'text-mm-danger' }}">{{ data.gain|money(true) }}</span> ({{ f.pct(data.gainPercent, true) }}) on {{ data.cost|money }} cost{{ data.missingCost ? ' · ' ~ data.missingCost ~ ' without acquisition price' }}{% endif %}</span>
                 <span class="text-[12px] text-mm-muted">{{ data.change is null ? 'as of ' ~ data.date|date('d.m.Y') : data.change|money(true) ~ ' since ' ~ data.previousDate|date('d.m.') }}</span>
+                <span class="text-[12px] text-mm-muted" title="Money-weighted return (IRR) from the bookings and today's value, the same bookings in the MSCI World next to it">Return p.a. {% if r.irr is null %}— {{ f.irrReason(r.irrReason) }}{% else %}<span class="font-num {{ r.irr >= 0 ? 'text-mm-income' : 'text-mm-danger' }}">{{ f.pct(r.irr, true) }}</span>{% if data.benchmark and data.benchmark.irr is not null %} · MSCI World {{ f.pct(data.benchmark.irr, true) }}{% endif %}{% endif %}</span>
             </twig:Ui:StatCard>
             <twig:Ui:StatCard label="Dividends · next 12 months" value="{{ fc.total ? fc.total|money : '—' }}" title="Estimate: last year’s payments of the positions still held, one year later">
                 {% import 'depot/index.html.twig' as f %}
@@ -121,11 +125,14 @@
                 <span class="text-[12px] text-mm-muted">{% if cover.spending is null %}no spending on the main account to compare with{% else %}of your Ø spending ({{ cover.spending|money }} a month{{ cover.saved > 0 ? ', savings left out' }}){% endif %}</span>
                 {% if cover.group %}<span class="text-[12px] text-mm-muted">≈ {{ cover.group.name }} (Ø {{ cover.group.average|money }})</span>{% endif %}
             </twig:Ui:StatCard>
-            <twig:Ui:StatCard label="Return p.a." value="{{ r.irr is null ? '—' : f.pct(r.irr, true) }}" tone="{{ r.irr is null ? 'default' : (r.irr >= 0 ? 'income' : 'danger') }}"
-                title="Money-weighted return from the bookings and today's value">
-                {% import 'depot/index.html.twig' as f %}
-                <span class="text-[12px] text-mm-muted">{{ r.irr is null ? f.irrReason(r.irrReason) : 'IRR since ' ~ r.firstBooking|date('m/Y') }}</span>
-                {% if data.benchmark and data.benchmark.irr is not null %}<span class="text-[12px] text-mm-muted">MSCI World {{ f.pct(data.benchmark.irr, true) }}</span>{% endif %}
+            <twig:Ui:StatCard label="Goal" value="{{ f.pct(plan.progress) }}">
+                {% if plan.goal is null %}
+                    <span class="text-[12px] text-mm-muted">What should the depot pay you each month one day?</span>
+                {% else %}
+                    <span class="h-1.5 rounded-full bg-mm-surface-2 overflow-hidden" aria-hidden="true"><span class="block h-full rounded-full bg-mm-accent" style="width: {{ min(100, plan.progress)|round(1) }}%"></span></span>
+                    <span class="text-[12px] text-mm-muted">of {{ (plan.goal / 100)|number_format(0, ',', '.') }} € · {{ plan.main.reached ? 'reached ≈ ' ~ plan.main.reached : 'not reached by ' ~ constant('App\\Lib\\Depot\\PlanningCalculator::END_YEAR') }} at {{ plan.main.rate }} %</span>
+                {% endif %}
+                <a href="{{ path('app_depot_plan', {account: depot.id}) }}" data-turbo-frame="_top" class="text-[12px] text-mm-accent hover:underline">{{ plan.goal is null ? 'Set a goal' : 'Goal & planning' }} →</a>
             </twig:Ui:StatCard>
         </div>
 
@@ -184,7 +191,7 @@
                         {% for y in div.years %}
                             <li class="flex-1 min-w-0 flex flex-col items-center gap-1">
                                 <span class="font-num text-[10.5px]">{{ (y.amount / 100)|number_format(0, ',', '.') }}</span>
-                                <span class="w-full rounded-t-sm {{ y.estimate ? 'border-[1.5px] border-b-0 border-rainbow-7' : 'bg-rainbow-7' }}" style="height: {{ div_max > 0 ? max(3, (y.amount / div_max * 110)|round) : 3 }}px" aria-hidden="true"></span>
+                                <span class="w-full rounded-t-sm {{ y.estimate ? 'ring-2 ring-inset ring-rainbow-7' : 'bg-rainbow-7' }}" style="height: {{ div_max > 0 ? max(3, (y.amount / div_max * 110)|round) : 3 }}px" aria-hidden="true"></span>
                                 <span class="w-full pt-1 border-t border-mm-border text-center font-num text-[10.5px] text-mm-muted"{% if y.estimate %} title="Estimate: last year’s payments of the positions still held"{% endif %}>{{ y.label }}</span>
                             </li>
                         {% endfor %}

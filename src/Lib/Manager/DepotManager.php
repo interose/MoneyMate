@@ -120,6 +120,7 @@ final class DepotManager
             'change' => $previous ? $total - $previous['value'] : null,
             'composition' => StockComposition::build($positions),
             'bookings' => $this->bookings($depot),
+            'savedPerMonth' => $this->savedPerMonth($bookings),
             'returns' => $returns = $this->returns($bookings, $total, $withCost ? $cost : null),
             'benchmark' => $returns['complete'] ? $this->benchmark($bookings, $total) : null,
             'forecast' => $forecast,
@@ -276,6 +277,28 @@ final class DepotManager
             'upcoming' => $upcoming,
             'total' => array_sum(array_column($upcoming, 'amount')),
         ];
+    }
+
+    /**
+     * Buys minus sells of the last 12 months per month, 0 when more was sold.
+     *
+     * @param AssetTransaction[] $bookings active bookings of the depot
+     */
+    private function savedPerMonth(array $bookings): int
+    {
+        $since = new \DateTimeImmutable('-12 months midnight');
+        $sum = 0;
+        foreach ($bookings as $booking) {
+            if ($booking->getDate() >= $since) {
+                $sum += match ($booking->getType()) {
+                    AssetTransactionType::BUY => $booking->getAmount(),
+                    AssetTransactionType::SELL => -$booking->getAmount(),
+                    default => 0,
+                };
+            }
+        }
+
+        return max(0, intdiv($sum, 12));
     }
 
     /**

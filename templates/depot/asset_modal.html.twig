@@ -16,6 +16,7 @@
                     {{ ui.select(form.sector) }}
                 </div>
                 <p class="mm-help">Country and sector are used for single stocks only. “Update prices” fills in what is empty and never changes what you enter here.</p>
+                {{ ui.field(form.ter, {mono: true, attr: {placeholder: 'e.g. 0.20'}, help: 'Running costs of an ETF or fund, from its factsheet.'}) }}
             </div>
             <twig:block name="footer">
                 <twig:Ui:Button variant="secondary" data-action="mdl#close">Cancel</twig:Ui:Button>

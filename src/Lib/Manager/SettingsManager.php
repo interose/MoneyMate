@@ -17,6 +17,12 @@ class SettingsManager implements ResetInterface
     public const SETTING_STOCK_PUBLISHER_PW = 'boersePublisherPw';
     public const SETTING_STOCK_DIVIDEND_URL = 'boerseDividendUrl';
 
+    // Assumptions of "Goal & planning", see PlanManager (cents and percent as strings, '' = not set)
+    public const SETTING_PLAN_GAP = 'planMonthlyGap';
+    public const SETTING_PLAN_WITHDRAWAL_RATE = 'planWithdrawalRate';
+    public const SETTING_PLAN_SAVINGS = 'planMonthlySavings';
+    public const SETTING_PLAN_TARGET_YEAR = 'planTargetYear';
+
     public function __construct(
         private EntityManagerInterface $entityManager,
         private SettingRepository $repository,

@@ -49,6 +49,10 @@ class Asset
     #[ORM\Column(length: 64, nullable: true)]
     private ?string $sector = null;
 
+    /** Running costs of an ETF or fund in percent per year, entered by hand */
+    #[ORM\Column(type: 'decimal', precision: 5, scale: 2, nullable: true)]
+    private ?string $ter = null;
+
     /** Last lookup of country and sector, also when there was none */
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $profileCheckedAt = null;
@@ -66,6 +70,18 @@ class Asset
     public function setIsin(string $isin): static
     {
         $this->isin = $isin;
+
+        return $this;
+    }
+
+    public function getTer(): ?string
+    {
+        return $this->ter;
+    }
+
+    public function setTer(?string $ter): static
+    {
+        $this->ter = $ter;
 
         return $this;
     }

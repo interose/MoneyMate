@@ -1,0 +1,114 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Goal & planning{% endblock %}
+
+{% macro euro(cents) %}{{ cents is null ? '—' : (cents / 100)|number_format(0, ',', '.') ~ ' €' }}{% endmacro %}
+
+{% block body %}
+{% import _self as f %}
+{% import 'depot/index.html.twig' as d %}
+{% import 'settings_account/_macros.html.twig' as ui %}
+{% set colors = {3: '#ee9944', 5: '#4c8dff', 7: '#44dd88'} %}
+{% set end_year = constant('App\\Lib\\Depot\\PlanningCalculator::END_YEAR') %}
+{% set main_rate = plan.main.rate %}
+
+<twig:Ui:PageHeader title="Goal & planning" subtitle="A calculator for your own planning, not investment advice · you set the assumptions">
+    <twig:block name="actions">
+        <twig:Ui:Button variant="secondary" href="{{ path('app_depot_index', {account: depot.id}) }}">Back to depot</twig:Ui:Button>
+    </twig:block>
+</twig:Ui:PageHeader>
+
+<div class="flex-1 min-h-0 overflow-y-auto py-[18px] px-5">
+<div class="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-4 items-start">
+    <section aria-labelledby="ass-h" class="p-4 rounded-lg border border-mm-border bg-mm-surface">
+        <h2 id="ass-h" class="mb-3.5 text-[13.5px] font-semibold">Assumptions</h2>
+        {{ form_start(form, {attr: {class: 'flex flex-col gap-4'}}) }}
+            {{ form_errors(form) }}
+            {{ ui.field(form.gap, {mono: true, attr: {placeholder: 'e.g. 800'}, help: 'What the depot should pay each month on top of the pension.' ~ (standing.spending is null ? '' : ' Your Ø spending: ' ~ f.euro(standing.spending) ~ '.')}) }}
+            {{ ui.field(form.withdrawalRate, {mono: true, help: '4 % is a common rule of thumb; lower is more cautious.'}) }}
+            {{ ui.field(form.savings, {mono: true, attr: {placeholder: (data.savedPerMonth / 100)|round}, help: 'Empty = Ø of the last 12 months from your bookings (buys − sells): ' ~ f.euro(data.savedPerMonth) ~ '.'}) }}
+            {{ ui.field(form.targetYear, {mono: true}) }}
+            <div>
+                <span class="mm-label">Return p.a. (scenarios)</span>
+                <div class="flex gap-1.5">
+                    {% for s in plan.scenarios %}
+                        <span class="flex-1 h-[30px] flex items-center justify-center gap-1.5 rounded-md border border-mm-border font-num text-xs"><span class="w-2 h-2 rounded-[2px]" style="background: {{ colors[s.rate] }}"></span>{{ s.rate }} %</span>
+                    {% endfor %}
+                </div>
+                <p class="mm-help">Before taxes and inflation.</p>
+            </div>
+            <twig:Ui:Button type="submit">Save and calculate</twig:Ui:Button>
+        {{ form_end(form) }}
+    </section>
+
+    <div class="min-w-0 flex flex-col gap-4">
+        <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
+            <twig:Ui:StatCard label="Goal" value="{{ f.euro(plan.goal) }}"
+                hint="{{ plan.goal is null ? 'enter a monthly gap' : f.euro(plan.gap) ~ ' a month at ' ~ plan.withdrawalRate|decimal(1) ~ ' %' }}" />
+            <twig:Ui:StatCard label="Progress" value="{{ d.pct(plan.progress) }}" hint="{{ f.euro(data.value) }} today" />
+            <twig:Ui:StatCard label="In {{ plan.targetYear }} at {{ main_rate }} %" value="{{ f.euro(plan.main.atTarget) }}" hint="pays {{ f.euro(plan.main.payout) }} a month" />
+            <twig:Ui:StatCard label="Goal reached at {{ main_rate }} %" value="{{ plan.goal is null ? '—' : plan.main.reached ?? ('after ' ~ end_year) }}"
+                tone="{{ plan.goal is null ? 'default' : (plan.main.reached and plan.main.reached <= plan.targetYear ? 'income' : 'warn') }}"
+                hint="{{ plan.goal is null ? '' : 'by ' ~ plan.targetYear ~ ': save ' ~ f.euro(plan.neededSavings) ~ ' a month' }}" />
+        </div>
+
+        <section aria-labelledby="proj-h" class="p-4 rounded-lg border border-mm-border bg-mm-surface">
+            <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-mm-muted">
+                <h2 id="proj-h" class="text-[13.5px] font-semibold text-mm-text">Projected depot value</h2>
+                {% for s in plan.scenarios %}
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-0.5" style="background: {{ colors[s.rate] }}"></span>{{ s.rate }} % p.a.</span>
+                {% endfor %}
+                {% if plan.goal is not null %}
+                    <span class="ml-auto flex items-center gap-1.5"><span class="w-3 border-t-2 border-dashed border-mm-muted"></span>Goal {{ f.euro(plan.goal) }}</span>
+                {% endif %}
+            </div>
+            {% set series = plan.scenarios|map(s => {name: s.rate ~ ' %', color: colors[s.rate], data: s.series|map((v, y) => [y, (v / 100)|round])|reduce((list, point) => list|merge([point]), [])}) %}
+            <div class="h-[260px]" role="img" aria-label="Projected depot value up to {{ end_year }} in three scenarios, see the table below"
+                 data-controller="plan-chart"
+                 data-plan-chart-series-value="{{ series|json_encode }}"
+                 data-plan-chart-goal-value="{{ (plan.goal ?? 0) / 100 }}"
+                 data-plan-chart-target-year-value="{{ plan.targetYear }}"></div>
+        </section>
+
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <section aria-labelledby="sc-h" class="rounded-lg border border-mm-border bg-mm-surface overflow-hidden">
+                <h2 id="sc-h" class="px-4 py-3 text-[13.5px] font-semibold">Scenarios</h2>
+                <div class="overflow-x-auto">
+                <table class="mm-table mm-table-compact">
+                    <thead><tr><th>Return</th><th class="num">In {{ plan.targetYear }}</th><th class="num">Pays / month</th><th class="num">Goal reached</th></tr></thead>
+                    <tbody>
+                        {% for s in plan.scenarios %}
+                            <tr>
+                                <td><span class="flex items-center gap-1.5 font-num"><span class="w-2 h-2 rounded-[2px]" style="background: {{ colors[s.rate] }}"></span>{{ s.rate }} %</span></td>
+                                <td class="num">{{ f.euro(s.atTarget) }}</td>
+                                <td class="num">{{ f.euro(s.payout) }}</td>
+                                <td class="num {{ s.reached and s.reached <= plan.targetYear ? 'text-mm-income' }}">{{ plan.goal is null ? '—' : s.reached ?? ('after ' ~ end_year) }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section aria-labelledby="st-h" class="p-4 rounded-lg border border-mm-border bg-mm-surface">
+                <h2 id="st-h" class="mb-2.5 text-[13.5px] font-semibold">Where you stand</h2>
+                {% set ter %}{% if standing.ter is null %}—{% else %}{{ standing.ter|number_format(2, ',', '.') }} % · ≈ {{ f.euro(standing.terPerYear) }}/yr{% endif %}{{ standing.terMissing ? ' · ' ~ standing.terMissing ~ ' without TER' }}{% endset %}
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-2.5">
+                    {% for label, value in {
+                        'Saving rate': f.euro(plan.savings) ~ (standing.savingRate is null ? '' : ' · ' ~ d.pct(standing.savingRate) ~ ' of income'),
+                        'Dividends cover': data.coverage.percent is null ? '—' : d.pct(data.coverage.percent) ~ ' of spending',
+                        'Stocks & ETFs / bonds': standing.bondShare is null ? '—' : d.pct(100 - standing.bondShare) ~ ' / ' ~ d.pct(standing.bondShare),
+                        'Cash on main account': f.euro(standing.cash),
+                        'Weighted TER (ETFs, funds)': ter,
+                        'USD exposure (stocks)': d.pct(standing.usdShare),
+                    } %}
+                        <div class="min-w-0"><dt class="text-[11px] text-mm-muted">{{ label }}</dt><dd class="font-num text-[12.5px]">{{ value }}</dd></div>
+                    {% endfor %}
+                </dl>
+                {% if standing.terMissing %}<p class="mt-2.5 text-[11.5px] text-mm-muted">Enter the TER of an ETF on its position page (Edit).</p>{% endif %}
+            </section>
+        </div>
+    </div>
+</div>
+</div>
+{% endblock %}

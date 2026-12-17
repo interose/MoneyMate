@@ -8,15 +8,17 @@ use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\CountryType;
 use Symfony\Component\Form\Extension\Core\Type\EnumType;
+use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Constraints\NotBlank;
+use Symfony\Component\Validator\Constraints\Range;
 use Symfony\Component\Validator\Constraints\Regex;
 
 /**
- * Name, asset class, price symbol, country and sector of an asset, for when the bank's name is cryptic (the
+ * Name, asset class, price symbol, country, sector and TER of an asset, for when the bank's name is cryptic (the
  * class is guessed from it) or the price service finds no symbol by ISIN.
  */
 class AssetType extends AbstractType
@@ -58,6 +60,15 @@ class AssetType extends AbstractType
                 'required' => false,
                 'placeholder' => 'Unknown',
                 'choices' => array_combine($sectors, $sectors),
+            ])
+            ->add('ter', NumberType::class, [
+                'label' => 'TER (% per year)',
+                'required' => false,
+                'input' => 'string',
+                'scale' => 2,
+                'html5' => true,
+                'attr' => ['step' => '0.01', 'min' => 0, 'max' => 20],
+                'constraints' => [new Range(min: 0, max: 20)],
             ])
         ;
     }
