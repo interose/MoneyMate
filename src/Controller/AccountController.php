@@ -73,14 +73,24 @@ class AccountController extends AbstractController
     }
 
     #[Route('/tan-poll/{id}', name: 'app_account_tan_poll', methods: ['POST', 'GET'])]
-    public function tanPoll(Account $account, FinTsSymfonyAdapter $finTsAdapter): Response
+    public function tanPoll(Account $account, FinTsSymfonyAdapter $finTsAdapter, LoggerInterface $logger): Response
     {
         try {
             $resolved = $finTsAdapter->checkPending($account);
         } catch (\LogicException) {
             // Nothing pending (any more): let the caller continue.
             return new Response(status: Response::HTTP_OK);
-        } catch (CurlException|ServerException) {
+        } catch (ServerException $e) {
+            // Only the bank's codes and texts: the request segments stay out of the log.
+            $logger->error('TAN poll: bank answered with an error. {errors}', [
+                'errors' => implode(' | ', array_map('strval', array_merge($e->getErrors(), $e->getWarnings()))),
+                'account' => $account->getId(),
+            ]);
+
+            return new Response(status: Response::HTTP_BAD_GATEWAY);
+        } catch (CurlException $e) {
+            $logger->error('TAN poll: bank not reachable. {message}', ['message' => $e->getMessage(), 'account' => $account->getId()]);
+
             return new Response(status: Response::HTTP_BAD_GATEWAY);
         }
 
