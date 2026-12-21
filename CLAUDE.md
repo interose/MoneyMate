@@ -2,11 +2,11 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-MoneyMate is a self-hosted personal finance manager (Symfony 7.4, PHP 8.2+). It connects to real bank accounts via FinTS/HBCI (`nemiah/php-fints`, `dev-master`) to fetch transactions and holdings, and stores bank credentials encrypted at rest. Treat it as a security-sensitive codebase.
+MoneyMate is a self-hosted personal finance manager (Symfony 8.2, PHP 8.4+). It connects to real bank accounts via FinTS/HBCI (`nemiah/php-fints`, `dev-master` pinned to a commit in `composer.json`: update it on purpose, on its own, never as a side effect of `composer update -W`) to fetch transactions and holdings, and stores bank credentials encrypted at rest. Treat it as a security-sensitive codebase.
 
 ## Stack
 
-- Symfony 7.4, Doctrine ORM 3 / DBAL 3, Doctrine Migrations, `beberlei/doctrineextensions`
+- Symfony 8.2, Doctrine ORM 3 / DBAL 4 (DoctrineBundle 3: native lazy objects, no proxy config), Doctrine Migrations, `beberlei/doctrineextensions`
 - Frontend: Stimulus + Turbo + Symfony UX (Live Components, Twig Components), Tailwind via `symfonycasts/tailwind-bundle`, Highcharts. Assets are served by AssetMapper/importmap. There is **no Node/webpack build step**.
 - PHPUnit 9.5 via `symfony/phpunit-bridge`, plus DoctrineFixturesBundle + FakerPHP for fake data
 - DB: MySQL/MariaDB. The raw SQL (`DATE_FORMAT`, `ISNULL`) and the migrations are MySQL-specific, even though `compose.yaml` still provides Postgres 16.
