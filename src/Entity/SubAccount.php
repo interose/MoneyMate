@@ -33,7 +33,7 @@ class SubAccount
     #[ORM\OneToMany(targetEntity: Transaction::class, mappedBy: 'subAccount')]
     private Collection $transactions;
 
-    #[ORM\Column(length: 255, nullable: true)]
+    #[ORM\Column(length: 255, nullable: true, options: ['collation' => 'NOCASE'])]
     private ?string $description = null;
 
     #[ORM\Column]

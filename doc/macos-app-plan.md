@@ -50,18 +50,19 @@ SQLite 3.55). Doctrine does not quote table names unless the mapping asks for it
 | `ChampionImporter` | `getTruncateTableSQL()` | DBAL produces `DELETE FROM`; cover with a test |
 | `AssetPriceRepository::store` | multi-row `INSERT`, 500 rows × 3 parameters | fits the SQLite parameter limit (32766); keep |
 
-### 1.4 Search and sorting with umlauts
+### 1.4 Search and sorting with umlauts (done)
 
-Checked: in SQLite, `LIKE` ignores case **only for ASCII**. `LIKE '%ärzte%'` does not find "Ärzte Müller".
-`ORDER BY` sorts bytewise: "Zahnarzt | apotheke | Ärzte".
+Checked: in SQLite, `LIKE` ignores case **only for ASCII**, and `ORDER BY` sorts bytewise.
 
-- Search (`LIKE`) in `TransactionRepository` (name, purpose, mentions), `CategoryAssignmentRuleRepository`,
-  `StockChampionRepository`:
-  register a function `mm_lower()` (`mb_strtolower`) through the middleware from 1.2 (`Pdo\Sqlite::createFunction`),
-  plus a DQL function, and compare `mm_lower(field) LIKE mm_lower(:query)`.
-- Sorting by names (categories, groups, rules, champions): register a collation `mm_unicode`
-  (`Collator('de_DE')`) and use it in the raw SQL; for the short DQL lists, sort in PHP with the same `Collator`.
-- Tests: search for "ärzte" finds "Ärzte", category list in German order.
+Done differently than first planned (no `mm_lower()` in every query): `SqliteSetupMiddleware` replaces
+SQLite's `like()` and the `NOCASE` collation on every connection (`src/Lib/Database/SqliteText`).
+
+- `LIKE` ignores case and accents, ß = ss, like MySQL's `*_ai_ci` before. All searches work unchanged
+  (about 20 ms for 20,000 rows).
+- Seven name columns are mapped with `collation: NOCASE` and sort in German order everywhere
+  (categories, groups, rules, champions, accounts). Migration `Version20261221150753` rebuilds the tables with
+  foreign keys off: with them on, SQLite's `DROP TABLE` would delete the holdings and bookings of a sub-account.
+- `BINARY` (SQLite's default) can't be replaced, hence `NOCASE`.
 
 ### 1.5 Decimal columns
 
