@@ -64,13 +64,14 @@ SQLite's `like()` and the `NOCASE` collation on every connection (`src/Lib/Datab
   foreign keys off: with them on, SQLite's `DROP TABLE` would delete the holdings and bookings of a sub-account.
 - `BINARY` (SQLite's default) can't be replaced, hence `NOCASE`.
 
-### 1.5 Decimal columns
+### 1.5 Decimal columns (done)
 
-SQLite has no decimal type: `1.500000` comes back as `1.5` (the value stays exact, trailing zeros are lost).
-Affects `HoldingSnapshot` (quantity, prices) and `Asset::$ter`. Amounts are integer cents and not affected.
+SQLite has no decimal type and keeps `NUMERIC` values as integer or float. Checked:
 
-- Check code that compares or formats these strings (`HoldingImporter`, `HoldingValuator`, position page).
-- Tests for fractional shares (e.g. `0.123456`).
+- Trailing zeros are lost (`1.500000` → `1.5`): harmless, the code casts to float or uses `|decimal`.
+- Small values came back as `1.0E-6`: `|decimal` showed `0,0000`. `SqliteDecimalType` (replaces Doctrine's
+  `decimal`) now hands out plain strings (`0.000001`). No schema change.
+- Precision is that of a float (about 15 significant digits): enough for quantities, prices and TER.
 
 ### 1.6 New migration history
 
