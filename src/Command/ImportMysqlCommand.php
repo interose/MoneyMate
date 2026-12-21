@@ -3,6 +3,8 @@
 namespace App\Command;
 
 use App\Lib\Database\MysqlImporter;
+use App\Lib\Database\SqliteSetupMiddleware;
+use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
@@ -64,7 +66,14 @@ HELP);
             return Command::FAILURE;
         }
 
-        $problems = $this->importer->check($source, $this->connection);
+        // Its own connection to the same file: the app's one logs and profiles every statement
+        // in dev, which runs out of memory with tens of thousands of rows.
+        $target = DriverManager::getConnection(
+            $this->connection->getParams(),
+            (new Configuration())->setMiddlewares([new SqliteSetupMiddleware()]),
+        );
+
+        $problems = $this->importer->check($source, $target);
         if ([] !== $problems) {
             $io->error('The import did not start.');
             $io->listing($problems);
@@ -73,7 +82,7 @@ HELP);
         }
 
         $io->text('Copying…');
-        $counts = $this->importer->import($source, $this->connection);
+        $counts = $this->importer->import($source, $target);
 
         $rows = [];
         $mismatch = false;
