@@ -37,6 +37,10 @@ abstract class AppWebTestCase extends WebTestCase
             $connection->rollBack();
         }
         parent::tearDown();
+
+        // PHPUnit keeps every test object until the run ends: without this, each one
+        // holds its client, kernel and container, about 1.3 MB per test.
+        unset($this->client, $this->em, $this->data);
     }
 
     /**

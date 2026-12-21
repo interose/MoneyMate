@@ -25,14 +25,9 @@
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
         {% block stylesheets %}{% endblock %}
 
-        {% block javascripts %}{% endblock %}
-
-        {% set frankenphp_hot_reload = app.request.server.get('FRANKENPHP_HOT_RELOAD') %}
-        {% if frankenphp_hot_reload %}
-        <meta name="frankenphp-hot-reload:url" content="{{ frankenphp_hot_reload }}">
-        <script src="https://cdn.jsdelivr.net/npm/idiomorph"></script>
-        <script src="https://cdn.jsdelivr.net/npm/frankenphp-hot-reload/+esm" type="module"></script>
-        {% endif %}
+        {% block javascripts %}
+            {% block importmap %}{{ importmap('app') }}{% endblock %}
+        {% endblock %}
     </head>
     <body class="flex font-ui bg-mm-bg text-mm-text text-[13px]">
 
@@ -70,7 +65,6 @@
             </twig:block>
         </twig:Modal>
 
-        {% block body %}{% endblock %}
         {% include '_confirmDialog.html.twig' %}
 
         <div id="flash-container">
