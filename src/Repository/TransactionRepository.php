@@ -94,10 +94,10 @@ class TransactionRepository extends ServiceEntityRepository
     public function getMonthlyTotals(SubAccount $account, \DateTimeInterface $from, \DateTimeInterface $to): array
     {
         $sql = <<<SQL
-SELECT DATE_FORMAT(t.valuta_date, '%Y-%m') AS month,
+SELECT strftime('%Y-%m', t.valuta_date) AS month,
     SUM(CASE WHEN t.credit_debit = 'credit' THEN t.amount ELSE 0 END) AS income,
     SUM(CASE WHEN t.credit_debit = 'credit' THEN 0 ELSE t.amount END) AS spending
-FROM transaction t
+FROM bank_transaction t
 WHERE t.sub_account_id = :account AND t.valuta_date >= :from AND t.valuta_date < :to
 GROUP BY month
 SQL;
@@ -161,7 +161,7 @@ SQL;
     {
         $sql = <<<SQL
 SELECT COUNT(*) AS count, COALESCE(SUM(CASE WHEN t.credit_debit = 'credit' THEN 0 ELSE t.amount END), 0) AS spent
-FROM transaction t
+FROM bank_transaction t
 WHERE t.category_id IS NULL
   AND NOT EXISTS (SELECT 1 FROM split_transaction s WHERE s.transaction_id = t.id)
   AND t.sub_account_id = :account
