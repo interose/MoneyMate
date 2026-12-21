@@ -7,9 +7,9 @@ install:
 	$(COMPOSER) install
 	$(PHP) bin/console importmap:install
 
+# SQLite: migrate creates the database file (doctrine:database:create is not supported).
 .PHONY: prepare-db
 prepare-db:
-	$(PHP) bin/console doctrine:database:create --if-not-exists
 	$(PHP) bin/console doctrine:migrations:migrate --no-interaction
 
 .PHONY: load-test-data
@@ -19,7 +19,6 @@ load-test-data:
 .PHONY: reset-db
 reset-db:
 	$(PHP) bin/console doctrine:database:drop --force
-	$(PHP) bin/console doctrine:database:create
 	$(PHP) bin/console doctrine:migrations:migrate --no-interaction
 	$(PHP) bin/console doctrine:fixtures:load --no-interaction
 
@@ -35,11 +34,13 @@ clean:
 
 
 
-# Test database (<db>_test): created and migrated if needed, fixtures reloaded, then PHPUnit.
+# Test database (its own SQLite file): deleted, migrated and filled with the fixtures, then PHPUnit.
 # Every functional test runs in a transaction that is rolled back, so the fixtures stay as loaded.
 .PHONY: test
 test:
-	$(PHP) bin/console doctrine:database:create --env=test --if-not-exists
+	@$(PHP) bin/console dbal:run-sql --env=test "SELECT sqlite_version()" >/dev/null 2>&1 \
+		|| { echo "The test database is not SQLite: set DATABASE_URL in .env.test.local (see doc/macos-app-plan.md)."; exit 1; }
+	$(PHP) bin/console doctrine:database:drop --env=test --force
 	$(PHP) bin/console doctrine:migrations:migrate --env=test --no-interaction
 	$(PHP) bin/console doctrine:fixtures:load --env=test --no-interaction
 	$(PHP) bin/phpunit

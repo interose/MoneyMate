@@ -25,7 +25,7 @@ class ChampionImporter
 
         $file = fopen($file, 'r');
         $lineNumber = 0;
-        while ($data = fgetcsv($file, null, ';')) {
+        while ($data = fgetcsv($file, null, ';', '"', '\\')) {
             if (0 === $lineNumber++) {
                 continue;
             }
