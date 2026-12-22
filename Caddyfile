@@ -8,8 +8,9 @@
 	auto_https off
 	admin off
 	persist_config off
-	# Caddy's own data (certificates, autosave) in the data directory, never in the read-only app
-	storage file_system {$MONEYMATE_DATA_DIR}/caddy
+	# Caddy's own data (certificates, autosave) in the data directory, never in the read-only app.
+	# Paths in quotes: {$…} is filled in before the line is split ("Application Support" has a space).
+	storage file_system "{$MONEYMATE_DATA_DIR}/caddy"
 }
 
 http://:{$MONEYMATE_PORT:8180} {
@@ -20,7 +21,7 @@ http://:{$MONEYMATE_PORT:8180} {
 		close
 	}
 
-	root * {$MONEYMATE_APP_DIR:.}/public
+	root * "{$MONEYMATE_APP_DIR:.}/public"
 	encode zstd gzip
 	php_server
 }

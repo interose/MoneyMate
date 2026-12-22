@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var server: Process?
     private var readyTimer: Timer?
+    private var restarting = false
     private var quitting = false
     private var signalSources: [DispatchSourceSignal] = []
 
@@ -89,6 +90,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setState("Starting…", ready: false)
     }
 
+    /// A start that went wrong: menu text plus a message, since a menu bar text alone goes unnoticed.
+    private func fail(_ text: String) {
+        setState(text, ready: false)
+        if quitting || restarting { return }
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "MoneyMate couldn't start"
+        alert.informativeText = text + "\n\nThe details are in launcher.log in the logs folder."
+        alert.addButton(withTitle: "Show Logs")
+        alert.addButton(withTitle: "OK")
+        if alert.runModal() == .alertFirstButtonReturn { showLogs() }
+    }
+
     private func setState(_ text: String, ready: Bool) {
         stateItem.title = text
         openItem.isEnabled = ready
@@ -99,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func start() {
         guard server == nil else { return }
+        restarting = false
         setState("Starting…", ready: false)
 
         do {
@@ -106,13 +122,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                     attributes: [.posixPermissions: 0o700])
             try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dataDir.path)
         } catch {
-            setState("Can't create the data folder", ready: false)
+            fail("Can't create the data folder.")
             return
         }
 
         // first start: create APP_SECRET and the encryption key (keeps existing ones)
         guard keychain(["init"]).status == 0 else {
-            setState("Keychain error (see logs)", ready: false)
+            fail("The Keychain entries couldn't be read or created.")
             return
         }
         guard keychain(["status"]).output.contains("PRODUCT_NAME: stored") else {
@@ -139,7 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try process.run()
         } catch {
-            setState("Can't start the server (see logs)", ready: false)
+            fail("The server couldn't be launched.")
             return
         }
         server = process
@@ -154,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             attempts += 1
             if self.server == nil || attempts > 240 {
                 timer.invalidate()
-                if self.server != nil { self.setState("Server doesn't answer (see logs)", ready: false) }
+                if self.server != nil { self.fail("The server doesn't answer.") }
                 return
             }
             var request = URLRequest(url: self.url, timeoutInterval: 1)
@@ -176,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server = nil
         readyTimer?.invalidate()
         if quitting { return }
-        setState("Stopped (exit \(process.terminationStatus), see logs)", ready: false)
+        fail("The server stopped (exit code \(process.terminationStatus)).")
     }
 
     private func stopServer(then done: @escaping () -> Void) {
@@ -247,6 +263,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func restart() {
+        restarting = true
         stopServer { self.start() }
     }
 
