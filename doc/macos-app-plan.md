@@ -196,6 +196,10 @@ PHP and Caddy in one file) plus `build/app` next to it. A custom static build (`
 PHP extensions (from the code and `composer check-platform-reqs`):
 `ctype, curl, filter, iconv, intl, mbstring, openssl, pdo_sqlite, session, simplexml, sodium, tokenizer, xml`
 
+Checked (2026-12-22): `frankenphp-mac-arm64` v1.14.2, SHA-256 matches the release digest, contains **PHP 8.6.1**
+(development: 8.5) and Caddy 2.11.9, has all extensions above plus OPcache. Only ad-hoc signed (phase 4 signs).
+No custom build needed. Still to check: the test suite under its PHP 8.6.
+
 - `intl` is required: `format_currency` and number input with the German locale don't work without it
   (the polyfill only supports `en`).
 - php-fints uses `curl`, `openssl`, `mbstring`, `iconv`, `simplexml`.
