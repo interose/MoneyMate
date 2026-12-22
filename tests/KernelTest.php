@@ -37,14 +37,14 @@ class KernelTest extends TestCase
         self::assertSame($var.'/log', $kernel->getLogDir());
     }
 
-    public function testCacheAndLogsFollowTheDataDirTheBuildStaysWithTheCode(): void
+    public function testCacheBuildAndLogsFollowTheDataDir(): void
     {
         $_SERVER['MONEYMATE_DATA_DIR'] = '/Users/someone/Library/Application Support/MoneyMate/';
         $kernel = new Kernel('prod', false);
 
         self::assertSame('/Users/someone/Library/Application Support/MoneyMate/cache/prod', $kernel->getCacheDir());
         self::assertSame('/Users/someone/Library/Application Support/MoneyMate/log', $kernel->getLogDir());
-        self::assertSame($kernel->getProjectDir().'/var/cache/prod', $kernel->getBuildDir());
+        self::assertSame('/Users/someone/Library/Application Support/MoneyMate/cache/prod', $kernel->getBuildDir());
     }
 
     /**

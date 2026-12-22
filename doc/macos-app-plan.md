@@ -126,18 +126,29 @@ Environment variable `MONEYMATE_DATA_DIR` (default `var/` for development), in t
 `%app.data_dir%`, resolved at runtime, so a ready-made container works for every user.
 
 - SQLite database: `DATABASE_URL`, set by the launcher to `<data dir>/moneymate.db`
-- Cache and logs: `Kernel::getCacheDir()` / `getLogDir()`; `getBuildDir()` (compiled container) stays with the
-  code, so the app can ship it prewarmed and read-only
+- Cache and logs: `Kernel::getCacheDir()` / `getLogDir()`. The compiled container lives there too: Symfony compiles
+  absolute paths into it, so it can't ship prewarmed (found in 2.2). First start compiles it (see 2.2);
+  the launcher clears `<data dir>/cache` when the app version or location changes.
 - Bank logos: `<data dir>/bank-logos`, served by `BankLogoController` (`/bank-logo/{file}`, plain file names only);
   `account.logo_path` holds the file name (migration `Version20261222084747`)
 - Sessions: `<data dir>/sessions/<env>` (they hold the pending FinTS dialog during a TAN)
 
-### 2.2 Production build
+### 2.2 Production build (done)
 
-- `composer install --no-dev --classmap-authoritative`, `asset-map:compile`, `tailwind:build --minify`,
-  `cache:warmup` with `APP_ENV=prod`
-- Self-host the fonts: `base.html.twig` loads Inter and JetBrains Mono from Google Fonts today. Put the files under
-  `assets/fonts/` so the app works offline and sends no requests to Google.
+`make build-app` (`bin/build-app`) builds into `build/app`:
+
+- Files git knows about, without `.env*`, tests, docs and dev files; a generated `.env` without secrets
+  (`DATABASE_URL` follows `MONEYMATE_DATA_DIR`). `APP_SECRET`, `APP_DB_ENCRYPTION_KEY` and `PRODUCT_NAME` come from
+  the environment (2.3).
+- `composer install --no-dev --classmap-authoritative`, `importmap:install`, `tailwind:build --minify`,
+  `asset-map:compile`, `cache:warmup` as a check. Ships no cache: Symfony compiles absolute paths into the
+  container, so the first start compiles it in the data directory (about 0.5 s, then 10 ms per page).
+  The Tailwind bundle needs `var/tailwind/app.built.css` at runtime, the only file of `var/` that is shipped.
+- Checked read-only (`chmod -R a-w`) with `APP_ENV=prod`: all pages 200, all assets load, cache, sessions and
+  logs in the data directory.
+- Prod logs to `<data dir>/log/prod-<date>.log`, 14 days, instead of stderr.
+- Fonts self-hosted in `assets/fonts` (Inter 4.1 variable, JetBrains Mono 2.304 regular/medium, OFL): no
+  requests to Google, works offline.
 
 ### 2.3 Secrets
 

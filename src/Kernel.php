@@ -12,18 +12,15 @@ class Kernel extends BaseKernel
     /**
      * Everything the app writes lives in MONEYMATE_DATA_DIR (in the Mac app
      * ~/Library/Application Support/MoneyMate, whose code is read-only); unset = var/.
-     * The build dir (compiled container) stays with the code, so the app can ship it ready-made.
+     * The compiled container goes there too (build dir = cache dir): its paths are compiled in,
+     * so it can't be prewarmed in the read-only app. Prod doesn't notice code changes: clear
+     * <data dir>/cache when the app is updated or moved.
      */
     public function getCacheDir(): string
     {
         $dataDir = self::dataDir();
 
         return null === $dataDir ? parent::getCacheDir() : $dataDir.'/cache/'.$this->environment;
-    }
-
-    public function getBuildDir(): string
-    {
-        return parent::getCacheDir();
     }
 
     public function getLogDir(): string

@@ -32,6 +32,11 @@ clean:
 	rm -rf var/log/*
 	rm -rf var/tailwind/*
 
+# Production build for the Mac app in build/app (bin/build-app): no dev packages, no secrets, read-only
+.PHONY: build-app
+build-app:
+	bin/build-app
+
 
 
 # Test database (its own SQLite file): deleted, migrated and filled with the fixtures, then PHPUnit.

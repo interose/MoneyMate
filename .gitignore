@@ -28,3 +28,5 @@
 
 .idea
 .php-cs-fixer.cache
+# bin/build-app
+/build/
