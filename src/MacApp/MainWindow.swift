@@ -2,14 +2,13 @@
 //
 // - Loads only http://127.0.0.1:<port>; every other link opens in the default browser.
 // - Downloads (Export backup) go through a save panel.
-// - While the window is open the app has a Dock icon and a main menu (Edit for copy/paste,
-//   View for reload/zoom); closed, it is a menu bar app again and the server keeps running.
+// - The app's only window: closing it quits the app (main.swift).
 // - No bridge between the page and the app: the page can't call any native code.
 
 import AppKit
 import WebKit
 
-final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+final class MainWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private let home: URL
     private let window: NSWindow
     private let webView: WKWebView
@@ -38,7 +37,6 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         window.setFrameAutosaveName("MoneyMate Main Window") // remembers size and position
 
         super.init()
-        window.delegate = self
         webView.navigationDelegate = self
         webView.uiDelegate = self
         titleObservation = webView.observe(\.title) { [weak self] view, _ in
@@ -46,18 +44,16 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
             let title = view.title ?? ""
             self.window.title = title.isEmpty ? "MoneyMate" : title
         }
-        showMessage("Starting MoneyMate…")
+        showStatus("Starting MoneyMate…")
     }
 
     // MARK: Showing
 
     func show() {
-        NSApp.setActivationPolicy(.regular)
+        if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
-
-    var isVisible: Bool { window.isVisible }
 
     /// The server answers (again, after a restart): load the app.
     func serverDidStart() {
@@ -67,11 +63,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
 
     func serverDidStop() {
         serverReady = false
-        showMessage("The server isn't running. Choose “Restart Server” in the menu bar.")
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory) // menu bar only again
+        showStatus("The server isn't running. Server → Restart Server starts it again.")
     }
 
     @objc func reload(_ sender: Any?) {
@@ -84,7 +76,8 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     @objc func zoomIn(_ sender: Any?) { webView.pageZoom = min(webView.pageZoom + 0.1, 2) }
     @objc func zoomOut(_ sender: Any?) { webView.pageZoom = max(webView.pageZoom - 0.1, 0.5) }
 
-    private func showMessage(_ text: String) {
+    /// A plain page in the window while the app itself can't be shown
+    func showStatus(_ text: String) {
         let escaped = text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
         webView.loadHTMLString("""
             <!DOCTYPE html><meta charset="utf-8"><title>MoneyMate</title>
@@ -139,7 +132,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         let code = (error as NSError).code
         // -999: cancelled (a newer load), 102: the response became a download
         if code == NSURLErrorCancelled || code == 102 { return }
-        showMessage("MoneyMate couldn't load the page: \(error.localizedDescription)")
+        showStatus("MoneyMate couldn't load the page: \(error.localizedDescription)")
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -193,61 +186,6 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         alert.informativeText = error.localizedDescription
         alert.beginSheetModal(for: window)
     }
-}
-
-/// The main menu, shown while the window is open (a menu bar app has none otherwise).
-/// Edit is needed for ⌘C/⌘V/⌘A in web forms.
-func buildMainMenu(window: MainWindow, openInBrowser: Selector, delegate: AnyObject) -> NSMenu {
-    func menu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        let submenu = NSMenu(title: title)
-        items.forEach(submenu.addItem)
-        item.submenu = submenu
-        return item
-    }
-    func item(_ title: String, _ action: Selector?, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command,
-              target: AnyObject? = nil) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
-        item.keyEquivalentModifierMask = modifiers
-        item.target = target
-        return item
-    }
-
-    let main = NSMenu()
-    main.addItem(menu("MoneyMate", [
-        item("Hide MoneyMate", #selector(NSApplication.hide(_:)), "h"),
-        item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
-        item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
-        .separator(),
-        item("Quit MoneyMate", #selector(NSApplication.terminate(_:)), "q"),
-    ]))
-    main.addItem(menu("Edit", [
-        item("Undo", Selector(("undo:")), "z"),
-        item("Redo", Selector(("redo:")), "z", [.command, .shift]),
-        .separator(),
-        item("Cut", #selector(NSText.cut(_:)), "x"),
-        item("Copy", #selector(NSText.copy(_:)), "c"),
-        item("Paste", #selector(NSText.paste(_:)), "v"),
-        item("Select All", #selector(NSText.selectAll(_:)), "a"),
-    ]))
-    main.addItem(menu("View", [
-        item("Reload", #selector(MainWindow.reload(_:)), "r", target: window),
-        item("Back", #selector(MainWindow.goBack(_:)), "[", target: window),
-        item("Forward", #selector(MainWindow.goForward(_:)), "]", target: window),
-        .separator(),
-        item("Actual Size", #selector(MainWindow.actualSize(_:)), "0", target: window),
-        item("Zoom In", #selector(MainWindow.zoomIn(_:)), "+", target: window),
-        item("Zoom Out", #selector(MainWindow.zoomOut(_:)), "-", target: window),
-        .separator(),
-        item("Open in Browser", openInBrowser, "b", [.command, .shift], target: delegate),
-        item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
-    ]))
-    main.addItem(menu("Window", [
-        item("Close", #selector(NSWindow.performClose(_:)), "w"),
-        item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
-        item("Zoom", #selector(NSWindow.performZoom(_:))),
-    ]))
-    return main
 }
 
 /// App icon: a euro sign on the accent colour, written as PNG by `MoneyMate --render-icon <file>`

@@ -232,9 +232,10 @@ fetches prices and handles a TAN.
 
 `make app` (`bin/build-macos-app`) builds `build/MoneyMate.app` (269 MB):
 
-- `Contents/MacOS/MoneyMate`: menu bar app (`src/MacApp/main.swift`, Swift/AppKit, `swiftc`, no Xcode project), no
-  Dock icon. Menu: state, Open MoneyMate, Show Logs, Show Data Folder, Restart Server, Enter FinTS Registration
-  (only while missing), Open at Login (`SMAppService`), Quit. One instance: a second start only opens the browser.
+- `Contents/MacOS/MoneyMate`: the app (`src/MacApp/*.swift`, Swift/AppKit, `swiftc`, no Xcode project), a normal
+  Dock app with one window (4.5). Menus: MoneyMate (About, Open at Login via `SMAppService`, Quit), Edit, View,
+  Server (Open in Browser, Restart Server, Show Logs, Show Data Folder, Enter FinTS Registration only while
+  missing), Window. One instance: a second start brings the first one's window to the front.
 - `Contents/MacOS/frankenphp`: official binary, version and SHA-256 pinned in the script, cached in `var/frankenphp/`
 - `Contents/Resources/app`: the production build (2.2)
 - Ad-hoc signed; the signature stays valid while it runs (nothing is written into the bundle)
@@ -247,7 +248,7 @@ FinTS registration if missing, then `bin/moneymate-keychain run bin/moneymate-st
    if the backup fails, nothing is migrated and the server doesn't start)
 3. `doctrine:migrations:migrate`, key check
 4. FrankenPHP; the app opens `http://127.0.0.1:8180` when it answers
-5. Quit (menu, SIGTERM, logout): SIGTERM to FrankenPHP, SIGKILL after 5 s
+5. Quit (closing the window, ⌘Q, SIGTERM, logout): SIGTERM to FrankenPHP, SIGKILL after 5 s
 
 Checked with test overrides (own data folder and Keychain entry): ready after about 3 s, pages 200, quit stops
 the server and frees the port, backups with a quote in the path. Your real data was moved (4.4) and the app
@@ -273,22 +274,22 @@ Done (2026-12-22), all with `VACUUM INTO` in `<data dir>/backups`:
 Restore: quit the app, replace `moneymate.db` with the copy, delete `moneymate.db-wal` and `moneymate.db-shm`,
 start the app.
 
-### 4.5 App window (done 2026-12-22)
-
-The app opens its own window (`src/MacApp/MainWindow.swift`, WKWebView) instead of the browser:
-
-- only `http://127.0.0.1:<port>` loads in it; other links open in the default browser; no JS bridge
-- downloads (Export backup) through a save panel, JS alert/confirm as sheets
-- while it is open: Dock icon and main menu (Edit: copy/paste, View: reload ⌘R, back/forward, zoom,
-  Open in Browser ⇧⌘B); closed (⌘W): menu bar only again, the server keeps running
-- size and position are remembered; a second start or a click in Finder brings it to the front
-- app icon drawn by the app itself (`--render-icon`), turned into `AppIcon.icns` by the build
-- "Open in Browser" stays in both menus
-
 ### 4.4 Moving your data into the app
 
 Once: your secrets into the Keychain (`bin/moneymate-keychain import`), then `var/data_dev.db` (with the app
 stopped) to `~/Library/Application Support/MoneyMate/moneymate.db`, and `var/bank-logos/` to the same folder.
+
+### 4.5 App window (done 2026-12-22)
+
+The app opens its own window (`src/MacApp/MainWindow.swift`, WKWebView) instead of the browser. It opens at
+launch with "Starting MoneyMate…" and loads the app when the server answers; errors show there and as a dialog.
+
+- only `http://127.0.0.1:<port>` loads in it; other links open in the default browser; no JS bridge
+- downloads (Export backup) through a save panel, JS alert/confirm as sheets
+- normal Dock app (no menu bar icon); closing the window (⌘W) quits the app and stops the server
+- View: reload ⌘R, back/forward ⌘[ ⌘], zoom; Server: Open in Browser ⇧⌘B
+- size and position are remembered; a second start or a click in Finder brings it to the front
+- app icon drawn by the app itself (`--render-icon`), turned into `AppIcon.icns` by the build
 
 ---
 
@@ -296,7 +297,8 @@ stopped) to `~/Library/Application Support/MoneyMate/moneymate.db`, and `var/ban
 
 1. Own Mac only: ad-hoc signing, no Apple Developer account, no notarization.
 2. Apple Silicon only (the official FrankenPHP binary).
-3. Menu bar app (Swift, built with the Command Line Tools' `swiftc`, no Xcode project).
+3. Native app (Swift, built with the Command Line Tools' `swiftc`, no Xcode project). First a menu bar app,
+   changed the same day: a normal Dock app with its own window, quits when the window closes.
 4. Classic mode, no worker mode for the first version.
 5. Later, optional: an own app window (`WKWebView` in the same Swift app) instead of the default browser.
    Not Electron: it would ship a second browser engine (~150 MB) next to FrankenPHP.

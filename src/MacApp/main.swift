@@ -1,18 +1,18 @@
-// MoneyMate menu bar app (doc/macos-app-plan.md, phase 4). Built by bin/build-macos-app with
-// swiftc, no Xcode project. Not PHP: Symfony only loads *.php from src/, bin/build-app leaves
-// this folder out.
+// MoneyMate Mac app (doc/macos-app-plan.md, phase 4). Built by bin/build-macos-app with swiftc,
+// no Xcode project. Not PHP: Symfony only loads *.php from src/, bin/build-app leaves this folder out.
 //
-// Starts the server (Resources/app/bin/moneymate-start through bin/moneymate-keychain run, with
-// Contents/MacOS/frankenphp), shows its state in the menu bar, opens its window (MainWindow.swift)
-// when it is ready and stops it on quit.
+// A normal Dock app with one window (MainWindow.swift). On launch it opens the window, starts the
+// server (Resources/app/bin/moneymate-start through bin/moneymate-keychain run, with
+// Contents/MacOS/frankenphp) and loads the app when it answers. Closing the window quits the app,
+// and quitting stops the server.
 //
 // For tests, the environment can override: MONEYMATE_DATA_DIR, MONEYMATE_KEYCHAIN_SERVICE,
-// MONEYMATE_PORT, MONEYMATE_NO_WINDOW=1 (don't open the window when the server is ready).
+// MONEYMATE_PORT, MONEYMATE_NO_WINDOW=1 (no window; quit with SIGTERM).
 
 import AppKit
 import ServiceManagement
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let env = ProcessInfo.processInfo.environment
     private lazy var port = env["MONEYMATE_PORT"] ?? "8180"
     private lazy var url = URL(string: "http://127.0.0.1:\(port)/")!
@@ -23,15 +23,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var appDir = Bundle.main.resourceURL!.appendingPathComponent("app")
     private lazy var frankenphp = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/frankenphp")
 
-    private var statusItem: NSStatusItem!
-    private let stateItem = NSMenuItem(title: "Starting…", action: nil, keyEquivalent: "")
-    private let openItem = NSMenuItem(title: "Open MoneyMate", action: #selector(openWindow), keyEquivalent: "o")
-    private let browserItem = NSMenuItem(title: "Open in Browser", action: #selector(openInBrowser), keyEquivalent: "")
     private var mainWindow: MainWindow!
-    private static let showNotification = Notification.Name("local.moneymate.app.show")
-    private let restartItem = NSMenuItem(title: "Restart Server", action: #selector(restart), keyEquivalent: "")
+    private let browserItem = NSMenuItem(title: "Open in Browser", action: #selector(openInBrowser), keyEquivalent: "b")
     private let productNameItem = NSMenuItem(title: "Enter FinTS Registration…", action: #selector(askProductName), keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
+    private static let showNotification = Notification.Name("local.moneymate.app.show")
 
     private var server: Process?
     private var readyTimer: Timer?
@@ -49,11 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.terminate(nil)
             return
         }
-        DistributedNotificationCenter.default().addObserver(self, selector: #selector(openWindow),
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(showWindow),
                                                             name: Self.showNotification, object: nil)
-
-        mainWindow = MainWindow(home: url)
-        NSApp.mainMenu = buildMainMenu(window: mainWindow, openInBrowser: #selector(openInBrowser), delegate: self)
 
         // SIGTERM/SIGINT (kill, logout scripts) quit properly, so the server doesn't stay behind
         for sig in [SIGTERM, SIGINT] {
@@ -64,60 +57,116 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             signalSources.append(source)
         }
 
-        buildMenu()
-        start()
+        mainWindow = MainWindow(home: url)
+        NSApp.mainMenu = buildMainMenu()
+        if env["MONEYMATE_NO_WINDOW"] != "1" { showWindow() }
+        // after the window is on screen: the Keychain checks in start() block the main thread briefly
+        DispatchQueue.main.async { self.start() }
+    }
+
+    /// One window: closing it quits the app (and stops the server)
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        true
+    }
+
+    /// Dock or Finder click while running (e.g. the window is minimized)
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showWindow()
+        return false
     }
 
     // MARK: Menu
 
-    private func buildMenu() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = NSImage(systemSymbolName: "eurosign.circle", accessibilityDescription: "MoneyMate")
-        image?.isTemplate = true
-        statusItem.button?.image = image
-
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        stateItem.isEnabled = false
-        for item in [openItem, browserItem, restartItem, productNameItem, loginItem] {
-            item.target = self
+    private func buildMainMenu() -> NSMenu {
+        func menu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            let submenu = NSMenu(title: title)
+            items.forEach(submenu.addItem)
+            item.submenu = submenu
+            return item
         }
-        menu.addItem(stateItem)
-        menu.addItem(openItem)
-        menu.addItem(browserItem)
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Show Logs", action: #selector(showLogs), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Show Data Folder", action: #selector(showDataFolder), keyEquivalent: "").target = self
-        menu.addItem(restartItem)
-        menu.addItem(productNameItem)
-        menu.addItem(loginItem)
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit MoneyMate", action: #selector(quit), keyEquivalent: "q").target = self
-        statusItem.menu = menu
+        func item(_ title: String, _ action: Selector?, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command,
+                  target: AnyObject? = nil) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.keyEquivalentModifierMask = modifiers
+            item.target = target
+            return item
+        }
+        for own in [browserItem, productNameItem, loginItem] { own.target = self }
+        browserItem.keyEquivalentModifierMask = [.command, .shift]
+        let window: MainWindow = mainWindow
+
+        let main = NSMenu()
+        main.addItem(menu("MoneyMate", [
+            item("About MoneyMate", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            .separator(),
+            loginItem,
+            .separator(),
+            item("Hide MoneyMate", #selector(NSApplication.hide(_:)), "h"),
+            item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
+            item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
+            .separator(),
+            item("Quit MoneyMate", #selector(NSApplication.terminate(_:)), "q"),
+        ]))
+        main.addItem(menu("Edit", [
+            item("Undo", Selector(("undo:")), "z"),
+            item("Redo", Selector(("redo:")), "z", [.command, .shift]),
+            .separator(),
+            item("Cut", #selector(NSText.cut(_:)), "x"),
+            item("Copy", #selector(NSText.copy(_:)), "c"),
+            item("Paste", #selector(NSText.paste(_:)), "v"),
+            item("Select All", #selector(NSText.selectAll(_:)), "a"),
+        ]))
+        main.addItem(menu("View", [
+            item("Reload", #selector(MainWindow.reload(_:)), "r", target: window),
+            item("Back", #selector(MainWindow.goBack(_:)), "[", target: window),
+            item("Forward", #selector(MainWindow.goForward(_:)), "]", target: window),
+            .separator(),
+            item("Actual Size", #selector(MainWindow.actualSize(_:)), "0", target: window),
+            item("Zoom In", #selector(MainWindow.zoomIn(_:)), "+", target: window),
+            item("Zoom Out", #selector(MainWindow.zoomOut(_:)), "-", target: window),
+            .separator(),
+            item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
+        ]))
+        main.addItem(menu("Server", [
+            browserItem,
+            .separator(),
+            item("Restart Server", #selector(restart), target: self),
+            item("Show Logs", #selector(showLogs), target: self),
+            item("Show Data Folder", #selector(showDataFolder), target: self),
+            productNameItem,
+        ]))
+        let windowMenu = menu("Window", [
+            item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+            item("Zoom", #selector(NSWindow.performZoom(_:))),
+            .separator(),
+            item("Close", #selector(NSWindow.performClose(_:)), "w"),
+        ])
+        main.addItem(windowMenu)
+        NSApp.windowsMenu = windowMenu.submenu
 
         productNameItem.isHidden = true
-        updateLoginItem()
-        setState("Starting…", ready: false)
+        return main
     }
 
-    /// A start that went wrong: menu text plus a message, since a menu bar text alone goes unnoticed.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem === browserItem { return mainWindow.serverReady }
+        if menuItem === loginItem { menuItem.state = SMAppService.mainApp.status == .enabled ? .on : .off }
+        return true
+    }
+
+    /// A start that went wrong: a message in the window and a dialog.
     private func fail(_ text: String) {
-        setState(text, ready: false)
+        mainWindow.showStatus(text)
         if quitting || restarting { return }
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "MoneyMate couldn't start"
-        alert.informativeText = text + "\n\nThe details are in launcher.log in the logs folder."
+        alert.informativeText = text + "\n\nThe details are in launcher.log in the logs folder. Server → Restart Server tries again."
         alert.addButton(withTitle: "Show Logs")
         alert.addButton(withTitle: "OK")
         if alert.runModal() == .alertFirstButtonReturn { showLogs() }
-    }
-
-    private func setState(_ text: String, ready: Bool) {
-        stateItem.title = text
-        browserItem.isEnabled = ready
-        statusItem.button?.appearsDisabled = !ready
     }
 
     // MARK: Server
@@ -125,7 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func start() {
         guard server == nil else { return }
         restarting = false
-        setState("Starting…", ready: false)
+        mainWindow.showStatus("Starting MoneyMate…")
 
         do {
             try FileManager.default.createDirectory(at: logDir, withIntermediateDirectories: true,
@@ -143,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         guard keychain(["status"]).output.contains("PRODUCT_NAME: stored") else {
             productNameItem.isHidden = false
-            setState("FinTS registration missing", ready: false)
+            mainWindow.showStatus("The FinTS registration is missing: Server → Enter FinTS Registration…")
             askProductName()
             return
         }
@@ -190,9 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.async {
                     guard self.readyTimer === timer, timer.isValid else { return }
                     timer.invalidate()
-                    self.setState("Running on 127.0.0.1:\(self.port)", ready: true)
                     self.mainWindow.serverDidStart()
-                    if self.env["MONEYMATE_NO_WINDOW"] != "1" { self.mainWindow.show() }
                 }
             }.resume()
         }
@@ -270,22 +317,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Actions
 
-    @objc private func openWindow() {
+    @objc private func showWindow() {
         mainWindow.show()
     }
 
-    /// Finder or Dock click while running
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        mainWindow?.show()
-        return false
-    }
-
-    @objc func openInBrowser() {
+    @objc private func openInBrowser() {
         NSWorkspace.shared.open(url)
     }
 
     @objc private func restart() {
         restarting = true
+        mainWindow.serverDidStop()
         stopServer { self.start() }
     }
 
@@ -311,7 +353,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let value = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, keychain(["set", "PRODUCT_NAME"], input: value).status == 0 else {
-            setState("Couldn't store the FinTS registration", ready: false)
+            mainWindow.showStatus("The FinTS registration couldn't be stored. Server → Enter FinTS Registration… tries again.")
             return
         }
         start()
@@ -323,19 +365,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if service.status == .enabled { try service.unregister() } else { try service.register() }
         } catch {
             let alert = NSAlert()
-            alert.messageText = "Couldn't change “Open at Login”"
+            alert.messageText = "Couldn’t change “Open at Login”"
             alert.informativeText = error.localizedDescription
             alert.runModal()
         }
-        updateLoginItem()
-    }
-
-    private func updateLoginItem() {
-        loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
-    }
-
-    @objc private func quit() {
-        NSApp.terminate(nil)
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -367,5 +400,5 @@ if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--render-ico
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
-app.setActivationPolicy(.accessory) // menu bar only; a Dock icon only while the window is open
+app.setActivationPolicy(.regular)
 app.run()

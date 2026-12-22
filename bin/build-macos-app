@@ -5,7 +5,7 @@
 #
 #   bin/build-macos-app
 #
-#   Contents/MacOS/MoneyMate     menu bar app and window (src/MacApp, swiftc)
+#   Contents/MacOS/MoneyMate     the app and its window (src/MacApp, swiftc)
 #   Contents/MacOS/frankenphp    official FrankenPHP binary, pinned version, checksum verified
 #   Contents/Resources/app       production build (bin/build-app)
 #
@@ -69,7 +69,6 @@ cat > "$OUT/Contents/Info.plist" <<EOF
     <key>CFBundleVersion</key><string>$(cat build/app/BUILD)</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSArchitecturePriority</key><array><string>arm64</string></array>
-    <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>
