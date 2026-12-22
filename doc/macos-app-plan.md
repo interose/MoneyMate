@@ -228,7 +228,7 @@ fetches prices and handles a TAN.
 
 ## Phase 4: macOS packaging
 
-### 4.1 App bundle (done, still to try on your Mac)
+### 4.1 App bundle (done, runs on your Mac with your data since 2026-12-22)
 
 `make app` (`bin/build-macos-app`) builds `build/MoneyMate.app` (269 MB):
 
@@ -250,8 +250,8 @@ FinTS registration if missing, then `bin/moneymate-keychain run bin/moneymate-st
 5. Quit (menu, SIGTERM, logout): SIGTERM to FrankenPHP, SIGKILL after 5 s
 
 Checked with test overrides (own data folder and Keychain entry): ready after about 3 s, pages 200, quit stops
-the server and frees the port, backups with a quote in the path. Not checked yet: the menu by hand, the FinTS
-dialog, Open at Login, the move of your real data (4.4).
+the server and frees the port, backups with a quote in the path. Your real data was moved (4.4) and the app
+starts with it. Still to try: a TAN fetch, a price update, the FinTS dialog, Open at Login.
 
 ### 4.2 Signing and distribution
 
