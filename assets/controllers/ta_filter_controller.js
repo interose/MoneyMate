@@ -79,6 +79,11 @@ export default class extends Controller {
     }
 
     debouncedSubmit() {
+        // one or two letters match most transactions: the server ignores them, so don't ask
+        const length = this.searchQueryTarget.value.trim().length;
+        if (length > 0 && length < 3) {
+            return;
+        }
         this.searchQueryResetTarget.classList.remove('hidden');
         this.searchQueryShortcutTarget.classList.add('hidden');
 
