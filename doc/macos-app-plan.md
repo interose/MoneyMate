@@ -164,17 +164,23 @@ Environment variable `MONEYMATE_DATA_DIR` (default `var/` for development), in t
 - Backups: the database alone is not enough, the key belongs with it (`show-key`).
 - No secret in the bundle (2.2), in `.env` files or in logs.
 
-### 2.4 Prices
+### 2.4 Prices (skipped)
 
-`app:prices:update` (cron today): a `launchd` agent runs it weekdays at 23:00 through the app's binary.
-Also run it at app start when the last update is older than one trading day.
+Not part of the app for now: `app:prices:update` keeps running by hand or as before.
 
-### 2.5 Security on localhost
+### 2.5 Security on localhost (done)
 
-- Listen on `127.0.0.1` only, never on all interfaces.
-- Caddy accepts only the host names `127.0.0.1` / `localhost` (protects against DNS rebinding: the app has
-  no login and holds bank access).
-- CSRF protection on all forms stays as it is.
+The app has no login, so any website open in the browser could send requests to it.
+
+- `trusted_hosts`: only `127.0.0.1`, `localhost`, `[::1]` (other host names → 400, against DNS rebinding)
+- `CrossSiteRequestSubscriber`: requests from other websites are refused (403) for every route, by
+  `Sec-Fetch-Site` (`same-origin` / `none` pass; `same-site` too is refused: another server on localhost),
+  older browsers by `Origin`. A link from another site only opens the start page. Prevents forged changes and
+  a bank fetch (TAN request on the phone) started by an image tag.
+- Security headers: `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Cross-Origin-Resource-Policy` and
+  `-Opener-Policy: same-origin`, `Referrer-Policy: same-origin`, `nosniff`
+- CSRF token added to `/transaction/set-category` (the only POST without one); session cookie `SameSite=Strict`
+- Listening on `127.0.0.1` only: Caddy configuration, phase 3
 
 ---
 

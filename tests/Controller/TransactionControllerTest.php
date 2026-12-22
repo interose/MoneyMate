@@ -105,7 +105,7 @@ class TransactionControllerTest extends AppWebTestCase
         $category = $this->data->category('Grid category');
         $transaction = $this->data->transaction($sub, 'Grid payee', 100);
 
-        $this->client->request('POST', '/transaction/set-category', ['transactionId' => $transaction->getId(), 'categoryId' => $category->getId()], [], ['HTTP_ACCEPT' => 'text/vnd.turbo-stream.html']);
+        $this->client->request('POST', '/transaction/set-category', ['transactionId' => $transaction->getId(), 'categoryId' => $category->getId(), '_token' => $this->csrfToken('transaction-category')], [], ['HTTP_ACCEPT' => 'text/vnd.turbo-stream.html']);
 
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('Grid category', $this->client->getResponse()->getContent());
@@ -115,9 +115,22 @@ class TransactionControllerTest extends AppWebTestCase
 
     public function testSetCategoryOfUnknownTransactionIsNotFound(): void
     {
-        $this->client->request('POST', '/transaction/set-category', ['transactionId' => 0, 'categoryId' => 0]);
+        $this->client->request('POST', '/transaction/set-category', ['transactionId' => 0, 'categoryId' => 0, '_token' => $this->csrfToken('transaction-category')]);
 
         self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testSetCategoryWithoutTokenIsRefused(): void
+    {
+        $sub = $this->data->subAccount($this->data->account());
+        $category = $this->data->category('Forged category');
+        $transaction = $this->data->transaction($sub, 'Forged payee', 100);
+
+        $this->client->request('POST', '/transaction/set-category', ['transactionId' => $transaction->getId(), 'categoryId' => $category->getId()]);
+
+        // access denied without a login: the firewall answers 401
+        self::assertResponseStatusCodeSame(401);
+        self::assertNull($this->reload($transaction)->getCategory());
     }
 
     public function testEditModalShowsTheTransaction(): void

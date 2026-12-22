@@ -152,6 +152,7 @@ All pages use the "Graphite" design. The frame is `base.html.twig` (fonts, `data
 
 - Never read, print or edit `.env`, `.env.local` or `.env.dev`. They hold real secrets (DB credentials, the encryption key).
 - Never log, dump or commit decrypted credentials, and never put them in fixtures.
+- No login: the app relies on running only on this Mac. `trusted_hosts` (framework.yaml) accepts only `127.0.0.1` / `localhost` / `[::1]` (DNS rebinding); `CrossSiteRequestSubscriber` refuses requests from other websites for every route (`Sec-Fetch-Site`, fallback `Origin`; a link from another site only opens `/`) and sets the security headers (no framing, `Cross-Origin-Resource-Policy`); the session cookie is `SameSite=Strict`. Keep CSRF tokens on every POST anyway, including ones sent from JS (`set-category`).
 - `Lib/FinTs` talks to real banks and can trigger real TAN challenges. Don't run these flows against live credentials to "test something". Use mocks or `AppFixtures` data instead.
 
 ## Sanity checks before finishing

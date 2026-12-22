@@ -79,6 +79,10 @@ class TransactionController extends AbstractController
     #[Route('/transaction/set-category', name: 'app_transaction_set_category', methods: ['POST'])]
     public function editCategory(TransactionRepository $transactionRepository, SplitTransactionRepository $splitTransactionRepository, EntityManagerInterface $entityManager, CategoryRepository $categoryRepository, Request $request): Response
     {
+        if (!$this->isCsrfTokenValid('transaction-category', $request->request->getString('_token'))) {
+            throw $this->createAccessDeniedException();
+        }
+
         $transaction = $transactionRepository->find($request->request->getInt('transactionId'));
         $category = $categoryRepository->find($request->request->getInt('categoryId'));
         if (null === $transaction || null === $category) {
