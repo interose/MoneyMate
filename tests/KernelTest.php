@@ -65,7 +65,7 @@ class KernelTest extends TestCase
     {
         $before = date_default_timezone_get();
         date_default_timezone_set('UTC');
-        $kernel = new Kernel('test', false);
+        $kernel = new Kernel('test', true); // debug: reuses the container make test built, a second one costs over 128 MB
 
         try {
             $kernel->boot();
