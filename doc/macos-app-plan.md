@@ -253,9 +253,11 @@ Daily copy of the database (`VACUUM INTO`) in the data directory, plus "Export b
 
 ---
 
-## Open decisions
+## Decisions (2026-12-22)
 
-1. Apple Developer account for signing (4.2), or only for your own Macs?
-2. Apple Silicon only, or also Intel (universal binary)?
-3. Start: menu bar app, or LaunchAgent + browser bookmark?
-4. Worker mode in FrankenPHP (faster) or classic mode (simpler) for the first version?
+1. Own Mac only: ad-hoc signing, no Apple Developer account, no notarization.
+2. Apple Silicon only (the official FrankenPHP binary).
+3. Menu bar app (Swift, built with the Command Line Tools' `swiftc`, no Xcode project).
+4. Classic mode, no worker mode for the first version.
+5. Later, optional: an own app window (`WKWebView` in the same Swift app) instead of the default browser.
+   Not Electron: it would ship a second browser engine (~150 MB) next to FrankenPHP.
