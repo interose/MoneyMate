@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+#
+# Starts MoneyMate from a production build (bin/build-app) with FrankenPHP (plan, phase 3).
+# The launcher of the Mac app (phase 4) runs this; it works the same from build/app.
+#
+#   bin/moneymate-start                 data in ~/Library/Application Support/MoneyMate, port 8180
+#
+# Environment: FRANKENPHP (binary, default: next to the app dir, then PATH), MONEYMATE_DATA_DIR,
+# MONEYMATE_PORT. The secrets come from the Keychain (bin/moneymate-keychain run).
+#
+# Steps: data directory (0700, umask 077), CA certificates for HTTPS to the banks, cache cleared
+# when the app changed, key check, migrations, then the server.
+set -euo pipefail
+
+APP_DIR=$(cd "$(dirname "$0")/.." && pwd)
+export MONEYMATE_APP_DIR=$APP_DIR
+export MONEYMATE_DATA_DIR=${MONEYMATE_DATA_DIR:-$HOME/Library/Application Support/MoneyMate}
+export MONEYMATE_PORT=${MONEYMATE_PORT:-8180}
+export APP_ENV=prod APP_DEBUG=0
+
+if [ -z "${FRANKENPHP:-}" ]; then
+    if [ -x "$APP_DIR/../frankenphp" ]; then FRANKENPHP=$APP_DIR/../frankenphp; else FRANKENPHP=$(command -v frankenphp || true); fi
+fi
+[ -n "$FRANKENPHP" ] && [ -x "$FRANKENPHP" ] || { echo "FrankenPHP not found: set FRANKENPHP." >&2; exit 1; }
+
+# Everything written from here on is readable by this user only (financial data, sessions, logs)
+umask 077
+mkdir -p "$MONEYMATE_DATA_DIR"
+chmod 700 "$MONEYMATE_DATA_DIR"
+
+# The static PHP has no CA certificates of its own: without them HTTPS to the banks and Yahoo fails
+export SSL_CERT_FILE=${SSL_CERT_FILE:-/etc/ssl/cert.pem}
+export PHP_INI_SCAN_DIR=$APP_DIR/config/php
+
+# Prod doesn't notice code changes and compiles paths into the container: clear the cache when
+# the app is another build or lives somewhere else
+STAMP="$(cat "$APP_DIR/BUILD" 2>/dev/null || echo unknown) $APP_DIR"
+if [ "$(cat "$MONEYMATE_DATA_DIR/cache/.build" 2>/dev/null || true)" != "$STAMP" ]; then
+    rm -rf "$MONEYMATE_DATA_DIR/cache"
+    mkdir -p "$MONEYMATE_DATA_DIR/cache"
+    printf '%s' "$STAMP" > "$MONEYMATE_DATA_DIR/cache/.build"
+fi
+
+cd "$APP_DIR"
+console() { "$FRANKENPHP" php-cli bin/console --no-interaction "$@"; }
+
+console doctrine:migrations:migrate --allow-no-migration --quiet
+console app:encryption-key:check --quiet || { echo "The encryption key doesn't match the database: not starting." >&2; exit 1; }
+
+echo "MoneyMate: http://127.0.0.1:$MONEYMATE_PORT (data: $MONEYMATE_DATA_DIR)"
+exec "$FRANKENPHP" run --config "$APP_DIR/Caddyfile"

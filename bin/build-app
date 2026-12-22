@@ -25,7 +25,7 @@ echo "==> Copying the sources to $TARGET"
 rm -rf "$TARGET"
 mkdir -p "$TARGET"
 git ls-files -z --cached --others --exclude-standard \
-    | grep -zvE '^(\.env|tests/|doc/|build/|phpunit|\.phpunit|Makefile$|compose\.ya?ml$|\.symfony\.local\.yaml$|local_copy$|README\.md$|CLAUDE\.md$|AGENTS\.md$|\.editorconfig$|\.gitignore$|settings-tw\.html$)' \
+    | grep -zvE '^(\.env|tests/|doc/|build/|phpunit|\.phpunit|Makefile$|compose\.ya?ml$|\.symfony\.local\.yaml$|local_copy$|README\.md$|CLAUDE\.md$|AGENTS\.md$|\.editorconfig$|\.gitignore$|settings-tw\.html$|bin/build-app$|bin/phpunit$)' \
     | while IFS= read -r -d '' file; do [ -e "$file" ] && printf '%s\0' "$file"; done \
     | rsync -a --from0 --files-from=- ./ "$TARGET/"
 
@@ -40,6 +40,9 @@ MAILER_DSN=null://null
 DEFAULT_URI=http://127.0.0.1
 PRODUCT_VERSION=1.0
 EOF
+
+# Build stamp: bin/moneymate-start clears the cache in the data directory when it changes
+{ git rev-parse --short HEAD; git diff --quiet HEAD || echo "-dirty-$(date +%s)"; } | tr -d '\n' > "$TARGET/BUILD"
 
 cd "$TARGET"
 export APP_ENV=prod APP_DEBUG=0

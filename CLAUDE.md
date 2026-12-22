@@ -22,6 +22,7 @@ The local workflow goes through the `Makefile`. Use these targets over ad hoc `b
 - `make reset-db`: delete the database file, migrate and load fixtures (destroys local data)
 - `make run`: `symfony server:start -d` (needs the Symfony CLI)
 - `make clean`: clear `var/cache`, `var/log`, `var/tailwind`
+- `bin/moneymate-start` (in a build): starts the Mac app's server with FrankenPHP (`Caddyfile`, `config/php/moneymate.ini`): data dir, CA certificates, cache clear on a new build, migrations, key check, then `frankenphp run` on `127.0.0.1:8180`. Run it through `bin/moneymate-keychain run`.
 - `make build-app`: production build for the Mac app in `build/app` (`bin/build-app`): files git knows about without `.env*`/tests/docs, a generated `.env` without secrets, no dev packages, compiled assets. It runs read-only; the secrets (`APP_SECRET`, `APP_DB_ENCRYPTION_KEY`, `PRODUCT_NAME`) come from the environment. Prod logs to `<data dir>/log/prod-<date>.log` (14 days).
 
 Tailwind: `.symfony.local.yaml` starts a `tailwind:build --watch` worker together with the Symfony server. Without the Symfony CLI, run `bin/console tailwind:build --watch` yourself.

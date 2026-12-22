@@ -186,10 +186,12 @@ The app has no login, so any website open in the browser could send requests to 
 
 ## Phase 3: FrankenPHP build
 
-### 3.1 Binary with the app embedded
+### 3.1 FrankenPHP binary, app next to it (not embedded)
 
-FrankenPHP's static build (static-php-cli) can embed the app into one executable (`EMBED=<build dir>`).
-Check the current FrankenPHP documentation for the exact build commands before you start.
+FrankenPHP can embed the app into the binary, but then unpacks it into a temp folder at runtime. The `.app`
+bundle carries the code itself (read-only, 2.1/2.2), so: the official binary `frankenphp-mac-arm64` (v1.14.2,
+PHP and Caddy in one file) plus `build/app` next to it. A custom static build (`build-static.sh` with
+`PHP_EXTENSIONS=…`) only if the official binary lacks an extension.
 
 PHP extensions (from the code and `composer check-platform-reqs`):
 `ctype, curl, filter, iconv, intl, mbstring, openssl, pdo_sqlite, session, simplexml, sodium, tokenizer, xml`
@@ -197,12 +199,19 @@ PHP extensions (from the code and `composer check-platform-reqs`):
 - `intl` is required: `format_currency` and number input with the German locale don't work without it
   (the polyfill only supports `en`).
 - php-fints uses `curl`, `openssl`, `mbstring`, `iconv`, `simplexml`.
+- The static PHP has **no CA certificates**: `config/php/moneymate.ini` and `SSL_CERT_FILE` point to macOS'
+  `/etc/ssl/cert.pem`, otherwise HTTPS to the banks and Yahoo fails.
 
-### 3.2 Caddyfile
+### 3.2 Caddyfile and start script
 
-`php_server` with document root `public/`, bound to `127.0.0.1:<port>`, host matcher from 2.5, no automatic HTTPS
-(localhost). Worker mode later: the services that cache per request already implement `ResetInterface`,
-but test it separately.
+- `Caddyfile`: `php_server` on `public/`, `bind 127.0.0.1`, port `MONEYMATE_PORT` (default 8180), plain HTTP,
+  only the host names `127.0.0.1` / `localhost` (400 otherwise), admin API off, Caddy storage in the data dir.
+- `bin/moneymate-start` (the launcher of phase 4 runs it): data dir `0700` with umask `077`, CA certificates,
+  cache cleared when the build stamp (`BUILD`, written by `bin/build-app`) or the app location changes,
+  migrations, key check (refuses to start with a wrong key), then `frankenphp run`. Secrets via
+  `bin/moneymate-keychain run`. Checked with a stand-in for the binary: all steps work.
+- Worker mode later: the services that cache per request already implement `ResetInterface`, but test it
+  separately.
 
 ### 3.3 Done when
 

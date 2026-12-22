@@ -1,0 +1,26 @@
+# FrankenPHP/Caddy configuration of the Mac app (doc/macos-app-plan.md, step 3.2).
+# Started by bin/moneymate-start from the app directory: frankenphp run --config Caddyfile
+#
+# Only this Mac: listens on 127.0.0.1, plain HTTP (no certificates for localhost), only the host
+# names 127.0.0.1 and localhost (DNS rebinding; Symfony's trusted_hosts checks the same).
+{
+	frankenphp
+	auto_https off
+	admin off
+	persist_config off
+	# Caddy's own data (certificates, autosave) in the data directory, never in the read-only app
+	storage file_system {$MONEYMATE_DATA_DIR}/caddy
+}
+
+http://:{$MONEYMATE_PORT:8180} {
+	bind 127.0.0.1
+
+	@foreign not host 127.0.0.1 localhost
+	respond @foreign "Unknown host" 400 {
+		close
+	}
+
+	root * {$MONEYMATE_APP_DIR:.}/public
+	encode zstd gzip
+	php_server
+}
