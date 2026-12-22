@@ -109,6 +109,7 @@ Open points: TTWROR (needs quantities per day).
 
 ### Settings and other features
 
+- Backups (`src/Lib/Backup/DatabaseBackup`): `VACUUM INTO` on a connection of its own, in `<data dir>/backups`. Daily `moneymate-<Y-m-d>.db` after the first request of a day (`DailyBackupSubscriber`, `kernel.terminate`, parameter `app.daily_backup`, off in tests), the last 14 kept; "Export backup" in Settings (POST + CSRF, temporary copy deleted after sending); `bin/moneymate-start` adds one before pending migrations (last 5). Restore: quit the app, replace `moneymate.db` with the copy, delete `moneymate.db-wal` and `moneymate.db-shm`. The key (`bin/moneymate-keychain show-key`) belongs with every backup.
 - `SettingsManager` is a key/value store over the `Setting` entity, exposed to Twig through `SettingsExtension` (explicitly wired in `services.yaml`). Services that cache per request (`SettingsManager`, `CategoryEvaluator`, `RuleManager`) implement `ResetInterface`.
 - `OverviewManager` builds the Overview (`/`): KPIs, 12-month trend (Highcharts, `dashboard_chart_controller.js`), groups with `showOnOverview`, fixed-cost groups. `CategoryManager` does the Categories page (budgets in cents on `CategoryGroup::$budget`, `PALETTE`).
 - `src/Lib/Stock` (`ChampionImporter`, `ChampionUpdater`) backs `StockController` and the import command.

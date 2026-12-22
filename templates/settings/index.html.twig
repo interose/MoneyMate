@@ -122,6 +122,38 @@
                 {{ form_end(form) }}
             </section>
 
+            {# Backups #}
+            <section class="grid grid-cols-[280px_minmax(0,760px)] gap-8">
+                {{ ui.section('Backups', 'A copy of the database is made once a day, after the first page you open. The last ' ~ backup.keep ~ ' are kept, plus one before every update of the database.') }}
+                <div class="bg-mm-surface border border-mm-border rounded-lg overflow-hidden">
+                    <div class="py-3.5 px-4 flex flex-col gap-1">
+                        <span class="font-medium">Backup folder</span>
+                        <span class="font-num text-[12px] text-mm-muted break-all">{{ backup.directory }}</span>
+                    </div>
+                    <div class="px-4 pb-3.5">
+                        <twig:Ui:Notice tone="warning">
+                            Bank logins in a backup are encrypted with the key in your Keychain. Keep the key with your
+                            backups, for example in your password manager (<code class="font-num">bin/moneymate-keychain show-key</code>):
+                            without it, a restored backup still has all transactions, but its bank logins can't be read.
+                        </twig:Ui:Notice>
+                    </div>
+                    <form method="post" action="{{ path('app_settings_backup_export') }}" data-turbo="false"
+                          class="flex items-center gap-2.5 py-3 px-4 border-t border-mm-border bg-mm-surface-2">
+                        <input type="hidden" name="_token" value="{{ csrf_token('backup-export') }}">
+                        <span class="flex items-center gap-1.5 text-xs text-mm-muted">
+                            {% if backup.last %}
+                                <span class="w-1.5 h-1.5 rounded-full bg-mm-income"></span>
+                                Last daily backup {{ backup.last|date('d.m.Y, H:i') }} · {{ backup.count }} kept
+                            {% else %}
+                                <span class="w-1.5 h-1.5 rounded-full bg-mm-border-strong"></span>
+                                No daily backup yet
+                            {% endif %}
+                        </span>
+                        <twig:Ui:Button type="submit" variant="secondary" class="ml-auto">Export backup</twig:Ui:Button>
+                    </form>
+                </div>
+            </section>
+
             {# About #}
             <section class="grid grid-cols-[280px_minmax(0,760px)] gap-8">
                 {{ ui.section('About', null) }}

@@ -262,8 +262,16 @@ starts with it. Still to try: a TAN fetch, a price update, the FinTS dialog, Ope
 
 ### 4.3 Backups
 
-Before migrations: done (4.1). Still open: a daily copy (`VACUUM INTO`) in the data directory, plus
-"Export backup" in Settings; the key belongs with every backup (`bin/moneymate-keychain show-key`).
+Done (2026-12-22), all with `VACUUM INTO` in `<data dir>/backups`:
+
+- before pending migrations (4.1), last 5
+- daily `moneymate-<date>.db` after the first request of a day (no cron or timer: data only changes
+  through requests), last 14; a failure is logged and never breaks a page
+- "Export backup" in Settings downloads a fresh copy; the section shows the folder, the last daily backup and
+  the reminder that the key (`bin/moneymate-keychain show-key`) belongs with every backup
+
+Restore: quit the app, replace `moneymate.db` with the copy, delete `moneymate.db-wal` and `moneymate.db-shm`,
+start the app.
 
 ### 4.4 Moving your data into the app
 

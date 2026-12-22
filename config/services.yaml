@@ -13,6 +13,8 @@ parameters:
     # compiled into the container: the app ships its container ready-made.
     app.var_dir: '%kernel.project_dir%/var'
     app.data_dir: '%env(default:app.var_dir:MONEYMATE_DATA_DIR)%'
+    # Daily copy of the database in <data dir>/backups (DailyBackupSubscriber); off in tests
+    app.daily_backup: true
 
 services:
     # default configuration for services in *this* file
@@ -38,6 +40,9 @@ services:
             $encryptionKey: '%env(APP_DB_ENCRYPTION_KEY)%'
 
 when@test:
+    parameters:
+        app.daily_backup: false
+
     services:
         # Tests never reach the internet: every HttpClient request gets a 503
         App\Tests\Support\NoNetworkResponseFactory: ~
