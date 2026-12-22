@@ -55,7 +55,10 @@
                     <tbody>
                         {% for rule in rules %}
                             {% set group = rule.category.categoryGroup %}
-                            <tr class="relative cursor-pointer {{ rule.active ? '' : 'opacity-60' }}">
+                            {# The name link's ::after covers the row. WebKit (Safari, the Mac app's window) ignores
+                               position: relative on table rows; the transform makes the row its containing block
+                               there, otherwise the last row's link covers the whole page. #}
+                            <tr class="relative [transform:translateX(0)] cursor-pointer {{ rule.active ? '' : 'opacity-60' }}">
                                 <td>
                                     <span class="flex items-center gap-2 min-w-0">
                                         <a href="{{ path('app_settings_rule_edit', {id: rule.id}) }}" data-turbo-frame="mdl" class="font-medium truncate after:absolute after:inset-0">{{ rule.name ?: rule.rule }}</a>
