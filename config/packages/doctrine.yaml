@@ -8,11 +8,12 @@ doctrine:
         #server_version: '16'
 
         profiling_collect_backtrace: '%kernel.debug%'
+        types:
+            # decimals as plain strings, never "1.0E-6" (SQLite has no decimal type)
+            decimal: App\Lib\Database\SqliteDecimalType
     orm:
         validate_xml_mapping: true
         naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
-        identity_generation_preferences:
-            Doctrine\DBAL\Platforms\PostgreSQLPlatform: identity
         auto_mapping: true
         mappings:
             App:
@@ -20,15 +21,9 @@ doctrine:
                 prefix: 'App\Entity'
         dql:
             datetime_functions:
-                month: DoctrineExtensions\Query\Mysql\Month
-                year: DoctrineExtensions\Query\Mysql\Year
+                month: DoctrineExtensions\Query\Sqlite\Month
+                year: DoctrineExtensions\Query\Sqlite\Year
 
-
-when@test:
-    doctrine:
-        dbal:
-            # "TEST_TOKEN" is typically set by ParaTest
-            dbname_suffix: '_test%env(default::TEST_TOKEN)%'
 
 when@prod:
     doctrine:

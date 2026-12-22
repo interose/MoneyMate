@@ -1,0 +1,220 @@
+# MoneyMate as a macOS app: SQLite + FrankenPHP
+
+Status 21.12.2026, branch `sqlite` (from `main` at `927cac1`).
+
+Goal: an installable app for macOS that needs no database server. Decisions so far:
+
+- **SQLite only.** MySQL support is dropped, not kept in parallel.
+- **FrankenPHP** serves the app. Caddy is built into FrankenPHP, so it is not a separate package.
+
+Each phase ends with a working state that can be merged on its own. Phase 1 is plain app work and keeps the
+current way of running the app (`make run`); packaging starts in phase 3.
+
+---
+
+## Phase 1: SQLite in the app
+
+### 1.1 Rename the table `transaction`
+
+`TRANSACTION` is a keyword in SQLite: `SELECT * FROM transaction t` fails with a syntax error (checked with
+SQLite 3.55). Doctrine does not quote table names unless the mapping asks for it, so DQL breaks as well.
+
+- `src/Entity/Transaction.php`: `#[ORM\Table(name: 'bank_transaction')]`
+- Raw SQL in `TransactionRepository` and `CategoryRepository`: `transaction` → `bank_transaction`
+- Foreign keys of `split_transaction` and `asset_transaction` follow from the mapping.
+
+### 1.2 Doctrine configuration
+
+- `config/packages/doctrine.yaml`
+  - DQL functions `month`/`year`: `DoctrineExtensions\Query\Mysql\…` → `DoctrineExtensions\Query\Sqlite\Month` / `Year`
+    (both exist in `beberlei/doctrineextensions`)
+  - Remove `identity_generation_preferences` (Postgres leftover)
+  - `when@test`: `dbname_suffix` has no effect with SQLite; the test database gets its own file through the URL
+- DBAL middleware for every connection:
+  - `Doctrine\DBAL\Driver\AbstractSQLiteDriver\Middleware\EnableForeignKeys`: SQLite ignores foreign keys
+    unless `PRAGMA foreign_keys = ON` is set per connection
+  - Own middleware `src/Lib/Database/SqliteSetup` (new): `PRAGMA journal_mode = WAL`, `busy_timeout = 5000`,
+    so a running price update does not block the TAN poll
+- Database URL: `sqlite:///%kernel.project_dir%/var/data_%kernel.environment%.db` for dev/test
+  - The default goes into `.env`, your own value into `.env.local` / `.env.test.local`.
+    **You change these files yourself**: Claude is not allowed to read or edit `.env`, `.env.local` and `.env.dev`.
+
+### 1.3 Raw SQL and DQL
+
+| File | Today (MySQL) | SQLite |
+|---|---|---|
+| `TransactionRepository::getMonthlyTotals` | `DATE_FORMAT(t.valuta_date, '%Y-%m')` | `strftime('%Y-%m', t.valuta_date)` |
+| `CategoryRepository` (spending per month) | `DATE_FORMAT(x.valuta_date, '%Y-%m')` | `strftime('%Y-%m', x.valuta_date)` |
+| `CategoryRepository::getCategoriesForDropdown` | `ORDER BY ISNULL(cg.name), …` | `ORDER BY cg.name IS NULL, …` |
+| `TransactionRepository` month filter | DQL `MONTH()` / `YEAR()` (MySQL classes) | same DQL, SQLite classes (1.2) |
+| `ChampionImporter` | `getTruncateTableSQL()` | DBAL produces `DELETE FROM`; cover with a test |
+| `AssetPriceRepository::store` | multi-row `INSERT`, 500 rows × 3 parameters | fits the SQLite parameter limit (32766); keep |
+
+### 1.4 Search and sorting with umlauts (done)
+
+Checked: in SQLite, `LIKE` ignores case **only for ASCII**, and `ORDER BY` sorts bytewise.
+
+Done differently than first planned (no `mm_lower()` in every query): `SqliteSetupMiddleware` replaces
+SQLite's `like()` and the `NOCASE` collation on every connection (`src/Lib/Database/SqliteText`).
+
+- `LIKE` ignores case and accents, ß = ss, like MySQL's `*_ai_ci` before. All searches work unchanged
+  (about 20 ms for 20,000 rows).
+- Seven name columns are mapped with `collation: NOCASE` and sort in German order everywhere
+  (categories, groups, rules, champions, accounts). Migration `Version20261221150753` rebuilds the tables with
+  foreign keys off: with them on, SQLite's `DROP TABLE` would delete the holdings and bookings of a sub-account.
+- `BINARY` (SQLite's default) can't be replaced, hence `NOCASE`.
+
+### 1.5 Decimal columns (done)
+
+SQLite has no decimal type and keeps `NUMERIC` values as integer or float. Checked:
+
+- Trailing zeros are lost (`1.500000` → `1.5`): harmless, the code casts to float or uses `|decimal`.
+- Small values came back as `1.0E-6`: `|decimal` showed `0,0000`. `SqliteDecimalType` (replaces Doctrine's
+  `decimal`) now hands out plain strings (`0.000001`). No schema change.
+- Precision is that of a float (about 15 significant digits): enough for quantities, prices and TER.
+
+### 1.6 New migration history
+
+The 16 migrations in `migrations/` are MySQL SQL and do not run on SQLite.
+
+- Remove them (git history keeps them), then generate one baseline with `bin/console make:migration` on an
+  empty SQLite database and review it.
+- This is a deliberate exception to "never edit a committed migration": the history starts over with the
+  switch of database. Existing data comes over through 1.8, not through migrations.
+
+### 1.7 Tests
+
+- Test database: `var/data_test.db`. `make test`: delete the file, `doctrine:migrations:migrate`,
+  `doctrine:fixtures:load`, `bin/phpunit`.
+- `AppWebTestCase` (transaction per test, rollback) works with SQLite unchanged.
+- New tests: monthly totals and spending per month on SQLite, umlaut search, champion import (truncate),
+  fractional quantities, foreign keys are enforced.
+
+### 1.8 Moving your data from MySQL (done)
+
+Console command `app:import-mysql <mysql-url>` (new, `src/Command/ImportMysqlCommand.php`):
+
+- Second DBAL connection to MySQL, read-only; copies every table in foreign-key order into the SQLite database,
+  row by row and unchanged, including the encrypted bank credentials (`transaction` → `bank_transaction`).
+- Afterwards compares the row counts per table and prints them.
+- **`APP_DB_ENCRYPTION_KEY` must stay the same**, otherwise the bank logins and the Börsenverlag password can't
+  be decrypted. The key moves into the Keychain later (2.3).
+- Needs `pdo_mysql` once on the development Mac, not in the app. Deleted after the move (still in git history).
+
+### 1.9 Cleanup (done)
+
+- `compose.yaml`: Postgres service removed, only Mailpit left; `compose.override.yaml` deleted
+- `Makefile`: `prepare-db`, `reset-db` and `test` for SQLite
+- `CLAUDE.md`, `README.md`: SQLite only
+- `app:import-mysql`, `MysqlImporter` and its test deleted
+
+### 1.10 Done when
+
+`doctrine:schema:validate`, `lint:container`, `lint:twig`, `make test` green; all pages load against an SQLite
+copy of your real data (after 1.8); one real fetch with a TAN.
+
+---
+
+## Phase 2: App ready for packaging
+
+Inside an app bundle the code is read-only. Everything the app writes has to move to a data directory.
+
+### 2.1 Data directory
+
+Environment variable `MONEYMATE_DATA_DIR` (default `var/` for development), in the app
+`~/Library/Application Support/MoneyMate/`:
+
+- SQLite database `moneymate.db`
+- Bank logos: `BankLogoFetcher` writes to `public/uploads/bank-logos` today → data directory, served by a
+  small controller
+- Cache and logs: `Kernel::getCacheDir()` / `getLogDir()` from the environment
+- Sessions: `framework.session.save_path` in the data directory (holds the pending FinTS dialog during a TAN)
+
+### 2.2 Production build
+
+- `composer install --no-dev --classmap-authoritative`, `asset-map:compile`, `tailwind:build --minify`,
+  `cache:warmup` with `APP_ENV=prod`
+- Self-host the fonts: `base.html.twig` loads Inter and JetBrains Mono from Google Fonts today. Put the files under
+  `assets/fonts/` so the app works offline and sends no requests to Google.
+
+### 2.3 Secrets
+
+- `APP_SECRET` and `APP_DB_ENCRYPTION_KEY` in the **macOS Keychain** (`security add-generic-password` /
+  `find-generic-password`), created on first start; the launcher (4.1) passes them as environment variables.
+- When moving from your current installation, the existing encryption key goes into the Keychain.
+- No secret in the bundle, in `.env` files or in logs.
+
+### 2.4 Prices
+
+`app:prices:update` (cron today): a `launchd` agent runs it weekdays at 23:00 through the app's binary.
+Also run it at app start when the last update is older than one trading day.
+
+### 2.5 Security on localhost
+
+- Listen on `127.0.0.1` only, never on all interfaces.
+- Caddy accepts only the host names `127.0.0.1` / `localhost` (protects against DNS rebinding: the app has
+  no login and holds bank access).
+- CSRF protection on all forms stays as it is.
+
+---
+
+## Phase 3: FrankenPHP build
+
+### 3.1 Binary with the app embedded
+
+FrankenPHP's static build (static-php-cli) can embed the app into one executable (`EMBED=<build dir>`).
+Check the current FrankenPHP documentation for the exact build commands before you start.
+
+PHP extensions (from the code and `composer check-platform-reqs`):
+`ctype, curl, filter, iconv, intl, mbstring, openssl, pdo_sqlite, session, simplexml, sodium, tokenizer, xml`
+
+- `intl` is required: `format_currency` and number input with the German locale don't work without it
+  (the polyfill only supports `en`).
+- php-fints uses `curl`, `openssl`, `mbstring`, `iconv`, `simplexml`.
+
+### 3.2 Caddyfile
+
+`php_server` with document root `public/`, bound to `127.0.0.1:<port>`, host matcher from 2.5, no automatic HTTPS
+(localhost). Worker mode later: the services that cache per request already implement `ResetInterface`,
+but test it separately.
+
+### 3.3 Done when
+
+The binary starts on a **second user account without PHP/Homebrew**, runs the migrations, serves every page,
+fetches prices and handles a TAN.
+
+---
+
+## Phase 4: macOS packaging
+
+### 4.1 App bundle
+
+`MoneyMate.app/Contents/MacOS/` contains the FrankenPHP binary and a launcher that:
+
+1. creates the data directory and the Keychain entries if missing
+2. backs up the database before migrations (`VACUUM INTO 'moneymate-<date>.db'`, keep the last 5)
+3. runs `doctrine:migrations:migrate -n`
+4. starts FrankenPHP and opens `http://127.0.0.1:<port>` in the browser
+5. stops cleanly on quit (menu bar item or Dock)
+
+Start at login (optional): LaunchAgent in `~/Library/LaunchAgents/`.
+
+### 4.2 Signing and distribution
+
+- Without signing and notarization, Gatekeeper blocks the app on other Macs (on your own Mac you can allow it once).
+- Signing needs an **Apple Developer account** (paid, per year): `codesign` with hardened runtime,
+  `xcrun notarytool`, `stapler`.
+- Distribution as `.dmg`. Update = replace the app; the data directory stays, migrations and backup run on start.
+
+### 4.3 Backups
+
+Daily copy of the database (`VACUUM INTO`) in the data directory, plus "Export backup" in Settings.
+
+---
+
+## Open decisions
+
+1. Apple Developer account for signing (4.2), or only for your own Macs?
+2. Apple Silicon only, or also Intel (universal binary)?
+3. Start: menu bar app, or LaunchAgent + browser bookmark?
+4. Worker mode in FrankenPHP (faster) or classic mode (simpler) for the first version?

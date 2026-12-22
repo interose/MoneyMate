@@ -9,22 +9,22 @@ MoneyMate is a self-hosted personal finance manager (Symfony 8.2, PHP 8.4+). It 
 - Symfony 8.2, Doctrine ORM 3 / DBAL 4 (DoctrineBundle 3: native lazy objects, no proxy config), Doctrine Migrations, `beberlei/doctrineextensions`
 - Frontend: Stimulus + Turbo + Symfony UX (Live Components, Twig Components), Tailwind via `symfonycasts/tailwind-bundle`, Highcharts. Assets are served by AssetMapper/importmap. There is **no Node/webpack build step**.
 - PHPUnit 9.5 via `symfony/phpunit-bridge`, plus DoctrineFixturesBundle + FakerPHP for fake data
-- DB: MySQL/MariaDB. The raw SQL (`DATE_FORMAT`, `ISNULL`) and the migrations are MySQL-specific, even though `compose.yaml` still provides Postgres 16.
+- DB: **SQLite only** (the MySQL data was moved over with a one-time import, see `doc/macos-app-plan.md`). One file per environment, e.g. `var/data_dev.db` / `var/data_test.db` via `DATABASE_URL`. `SqliteSetupMiddleware` (`src/Lib/Database`) turns on foreign keys, WAL and `busy_timeout` per connection. `TRANSACTION` is an SQLite keyword: the `Transaction` entity lives in the table `bank_transaction`. Raw SQL uses SQLite functions (`strftime`, `x IS NULL`); DQL `MONTH()`/`YEAR()` come from `DoctrineExtensions\Query\Sqlite`. German text (`SqliteText`, registered by the middleware): `LIKE` ignores case and accents and treats ß as ss (SQLite's own only knows ASCII); columns mapped with `options: ['collation' => 'NOCASE']` sort in German order because the middleware replaces `NOCASE`. New text columns that lists are sorted by get this collation too; never index such a column (its order would differ between the app and tools without the middleware). SQLite has no decimal type: `SqliteDecimalType` (replaces Doctrine's `decimal` in `doctrine.yaml`) hands decimals to PHP as plain strings (`0.000001`, never `1.0E-6`); precision is that of a float (about 15 significant digits). No database server: `compose.yaml` only runs Mailpit.
 
 ## Commands
 
 The local workflow goes through the `Makefile`. Use these targets over ad hoc `bin/console` calls when one exists:
 
 - `make install`: `composer install` + `importmap:install`
-- `make prepare-db`: create the DB and run migrations
+- `make prepare-db`: run migrations (this creates the SQLite file; `doctrine:database:create` is not supported for SQLite)
 - `make load-test-data`: load `AppFixtures` (Faker data)
-- `make reset-db`: drop, recreate, migrate and load fixtures (destroys local data)
+- `make reset-db`: delete the database file, migrate and load fixtures (destroys local data)
 - `make run`: `symfony server:start -d` (needs the Symfony CLI)
 - `make clean`: clear `var/cache`, `var/log`, `var/tailwind`
 
 Tailwind: `.symfony.local.yaml` starts a `tailwind:build --watch` worker together with the Symfony server. Without the Symfony CLI, run `bin/console tailwind:build --watch` yourself.
 
-Tests: `make test` (creates/migrates the `_test` database, loads `AppFixtures`, runs `bin/phpunit`), or a single test with `bin/phpunit --filter testName tests/Path/To/FooTest.php`. PHPUnit 9.5.
+Tests: `make test` (refuses to run unless the test `DATABASE_URL` is SQLite, then deletes the test database file, migrates, loads `AppFixtures`, runs `bin/phpunit`), or a single test with `bin/phpunit --filter testName tests/Path/To/FooTest.php`. PHPUnit 9.5.
 - Functional tests extend `tests/Support/AppWebTestCase`: the client keeps its kernel, every test runs in a DB transaction that is rolled back, `TestData` builds entities, `withSession()` seeds FinTS results, `csrfToken()` / `reload()` help with forms and detached entities.
 - Tests never contact a bank or the internet: in `test` the HttpClient answers every request with 503 (`NoNetworkResponseFactory`), and FinTS routes are only tested via results prepared in the session. Don't add tests that run `FinTsSymfonyAdapter` against a bank.
 - Unit tests live next to the code they cover (`tests/Lib/...`, `tests/Service/...`).
@@ -118,7 +118,7 @@ Open points: TTWROR (needs quantities per day).
 - `src/Service`: narrow infrastructure services only (currently `EncryptionService`).
 - `src/Form`: one `AbstractType` per form. Use `LiveCollectionType` where existing forms already do (`TransactionType`, rendered by the `SplitTransactionForm` live component).
 - `assets/controllers/*_controller.js`: Stimulus controllers with snake_case names, auto-registered by StimulusBundle (`controllers.json` only configures UX package controllers). Keep them small.
-- `migrations/`: generated only, never hand-edit a committed migration.
+- `migrations/`: generated only, never hand-edit a committed migration. The history starts at the SQLite baseline `Version20261221142131`; the MySQL migrations before it were removed with the switch (still in git history).
 
 ## UI / Graphite redesign
 

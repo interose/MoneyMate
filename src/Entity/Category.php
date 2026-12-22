@@ -16,7 +16,7 @@ class Category
     #[ORM\Column]
     private ?int $id = null;
 
-    #[ORM\Column(length: 255)]
+    #[ORM\Column(length: 255, options: ['collation' => 'NOCASE'])]
     #[Assert\NotBlank]
     private ?string $name = null;
 

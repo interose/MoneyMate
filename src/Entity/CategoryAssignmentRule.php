@@ -43,7 +43,7 @@ class CategoryAssignmentRule
     #[ORM\Column]
     private ?int $id = null;
 
-    #[ORM\Column(length: 255, options: ['default' => ''])]
+    #[ORM\Column(length: 255, options: ['collation' => 'NOCASE', 'default' => ''])]
     #[Assert\NotBlank(message: 'Give the rule a name.')]
     #[Assert\Length(max: 255)]
     private ?string $name = null;

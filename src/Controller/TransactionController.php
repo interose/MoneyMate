@@ -43,9 +43,13 @@ class TransactionController extends AbstractController
         $sort = in_array($sort, $validSorts) ? $sort : 'valutaDate';
         $sortDirection = 'desc' === strtolower($sortDirection) ? 'desc' : 'asc';
 
+        $searchTotal = null;
         $mainAccount = $settingsManager->getMainAccount();
         if ($mainAccount) {
             $transactions = $repository->findBySearch($mainAccount, $month, $year, $sort, $sortDirection, $query);
+            if (TransactionRepository::isSearch($query) && TransactionRepository::SEARCH_LIMIT === count($transactions)) {
+                $searchTotal = $repository->countBySearch($mainAccount, $query);
+            }
         } else {
             $transactions = [];
             $this->addFlash('error_static', 'Please set a main account in the settings.');
@@ -59,6 +63,8 @@ class TransactionController extends AbstractController
             'sortDirection' => $sortDirection,
             'categoryGroups' => $categoryRepository->getCategoriesForDropdown(),
             'query' => $query,
+            'isSearch' => TransactionRepository::isSearch($query),
+            'searchTotal' => $searchTotal,
         ];
 
         if (TurboBundle::STREAM_FORMAT === $request->getPreferredFormat()) {

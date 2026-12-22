@@ -6,6 +6,7 @@ use App\Entity\AssetTransaction;
 use App\Entity\SubAccount;
 use App\Entity\Transaction;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -13,6 +14,11 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class TransactionRepository extends ServiceEntityRepository
 {
+    /** Shorter search terms are ignored: one or two letters match most transactions. */
+    public const int SEARCH_MIN_LENGTH = 3;
+    /** A search lists at most this many transactions, the newest ones. */
+    public const int SEARCH_LIMIT = 500;
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Transaction::class);
@@ -23,19 +29,37 @@ class TransactionRepository extends ServiceEntityRepository
      * one account, the main Girokonto. Other Girokonten are clearing accounts of depots.
      */
 
+    public static function isSearch(?string $query): bool
+    {
+        return mb_strlen(trim($query ?? '')) >= self::SEARCH_MIN_LENGTH;
+    }
+
+    /**
+     * The transactions of a month, or with a search term (see isSearch()) the newest
+     * SEARCH_LIMIT matches of all months, both in the given order.
+     *
+     * @return Transaction[]
+     */
     public function findBySearch(SubAccount $account, int $month, int $year, ?string $sort = null, string $direction = 'DESC', ?string $query = null): array
     {
         $qb = $this->createQueryBuilder('t');
         $qb->addSelect('c');
         $qb->leftJoin('t.category', 'c');
-        $qb->andWhere('t.subAccount = :account')->setParameter('account', $account);
 
-        if (null !== $query && strlen($query) > 0) {
-            $qb->andWhere($qb->expr()->orX(
-                $qb->expr()->like('t.name', ':name'),
-                $qb->expr()->like('t.descriptionRaw', ':name'),
-            ))->setParameter('name', '%'.$query.'%');
+        if (self::isSearch($query)) {
+            $ids = $this->searchQueryBuilder($account, $query)
+                ->select('t.id')
+                ->orderBy('t.valutaDate', 'DESC')
+                ->addOrderBy('t.id', 'DESC')
+                ->setMaxResults(self::SEARCH_LIMIT)
+                ->getQuery()
+                ->getSingleColumnResult();
+            if ([] === $ids) {
+                return [];
+            }
+            $qb->andWhere('t.id IN (:ids)')->setParameter('ids', $ids);
         } else {
+            $qb->andWhere('t.subAccount = :account')->setParameter('account', $account);
             $qb->andWhere('MONTH(t.valutaDate) = :month')->setParameter('month', $month);
             $qb->andWhere('YEAR(t.valutaDate) = :year')->setParameter('year', $year);
         }
@@ -49,6 +73,27 @@ class TransactionRepository extends ServiceEntityRepository
         }
 
         return $qb->getQuery()->getResult();
+    }
+
+    /** All matches of a search term, also those beyond SEARCH_LIMIT. */
+    public function countBySearch(SubAccount $account, string $query): int
+    {
+        return (int) $this->searchQueryBuilder($account, $query)
+            ->select('COUNT(t.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    private function searchQueryBuilder(SubAccount $account, string $query): QueryBuilder
+    {
+        // % and _ typed by the user are literal; SQLite only knows an escape character from ESCAPE
+        $pattern = '%'.strtr(trim($query), ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+
+        return $this->createQueryBuilder('t')
+            ->andWhere('t.subAccount = :account')
+            ->andWhere("t.name LIKE :query ESCAPE '!' OR t.descriptionRaw LIKE :query ESCAPE '!'")
+            ->setParameter('account', $account)
+            ->setParameter('query', $pattern);
     }
 
     public function findLatestBookingDate(SubAccount $account): ?\DateTimeImmutable
@@ -94,10 +139,10 @@ class TransactionRepository extends ServiceEntityRepository
     public function getMonthlyTotals(SubAccount $account, \DateTimeInterface $from, \DateTimeInterface $to): array
     {
         $sql = <<<SQL
-SELECT DATE_FORMAT(t.valuta_date, '%Y-%m') AS month,
+SELECT strftime('%Y-%m', t.valuta_date) AS month,
     SUM(CASE WHEN t.credit_debit = 'credit' THEN t.amount ELSE 0 END) AS income,
     SUM(CASE WHEN t.credit_debit = 'credit' THEN 0 ELSE t.amount END) AS spending
-FROM transaction t
+FROM bank_transaction t
 WHERE t.sub_account_id = :account AND t.valuta_date >= :from AND t.valuta_date < :to
 GROUP BY month
 SQL;
@@ -161,7 +206,7 @@ SQL;
     {
         $sql = <<<SQL
 SELECT COUNT(*) AS count, COALESCE(SUM(CASE WHEN t.credit_debit = 'credit' THEN 0 ELSE t.amount END), 0) AS spent
-FROM transaction t
+FROM bank_transaction t
 WHERE t.category_id IS NULL
   AND NOT EXISTS (SELECT 1 FROM split_transaction s WHERE s.transaction_id = t.id)
   AND t.sub_account_id = :account

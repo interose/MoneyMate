@@ -8,9 +8,9 @@ Details zur Technik stehen in `CLAUDE.md`.
 Git bringt nur den Code mit. Die zusammengeführte Datenbank `moneymate` mit den nachgetragenen Buchungen,
 Käufen, Verkäufen und Kursen liegt nur auf dem Rechner, auf dem zuletzt gearbeitet wurde.
 
-1. Dort einen Dump ziehen und mitnehmen (enthält Finanzdaten, nicht ins Repo legen):
-   `mysqldump -u <user> -p --single-transaction moneymate > moneymate.sql`
-2. Zuhause die alte Datenbank sichern, dann den Dump in eine neue Datenbank einspielen und `DATABASE_URL` darauf zeigen lassen.
+1. Dort die Datenbankdatei kopieren und mitnehmen (enthält Finanzdaten, nicht ins Repo legen), bei
+   gestoppter App: `var/data_dev.db` (seit dem Wechsel auf SQLite, Branch `sqlite`)
+2. Zuhause die alte Datei sichern, dann die mitgebrachte nach `var/data_dev.db` legen.
 3. `APP_DB_ENCRYPTION_KEY` muss derselbe sein wie auf dem anderen Rechner. Sonst lassen sich die Bankzugänge
    und das Börsenverlag-Passwort nicht entschlüsseln.
 4. `git pull`, `make install`, `bin/console doctrine:migrations:migrate`, `bin/console cache:clear --no-debug`, `make run`

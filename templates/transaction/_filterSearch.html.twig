@@ -1,6 +1,6 @@
 <label class="ml-auto mr-1 flex items-center gap-2 w-[380px] h-[30px] px-2.5 rounded-md border border-mm-border bg-mm-surface text-mm-muted focus-within:border-mm-accent transition-colors">
     <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-    <input type="search" name="query" value="{{ query ?? '' }}" placeholder="Search payee, purpose or amount" aria-label="Search transactions"
+    <input type="search" name="query" value="{{ query ?? '' }}" placeholder="Search payee or purpose (3 characters or more)" aria-label="Search transactions"
            data-ta-filter-target="searchQuery" data-action="ta-filter#debouncedSubmit"
            class="flex-1 min-w-0 bg-transparent border-0 p-0 text-[13px] text-mm-text outline-none focus:ring-0 placeholder:text-mm-muted">
     <button type="button" aria-label="Clear search" data-action="click->ta-filter#clearSearchQuery" data-ta-filter-target="searchQueryReset"

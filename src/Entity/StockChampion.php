@@ -13,13 +13,13 @@ class StockChampion
     #[ORM\Column]
     private ?int $id = null;
 
-    #[ORM\Column(length: 255)]
+    #[ORM\Column(length: 255, options: ['collation' => 'NOCASE'])]
     private ?string $name = null;
 
     #[ORM\Column(length: 255)]
     private ?string $wkn = null;
 
-    #[ORM\Column(length: 255)]
+    #[ORM\Column(length: 255, options: ['collation' => 'NOCASE'])]
     private ?string $industry = null;
 
     #[ORM\Column]

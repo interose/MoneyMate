@@ -3,6 +3,7 @@
 namespace App\Tests\Controller;
 
 use App\Entity\Transaction;
+use App\Repository\TransactionRepository;
 use App\Tests\Support\AppWebTestCase;
 
 class TransactionControllerTest extends AppWebTestCase
@@ -22,6 +23,43 @@ class TransactionControllerTest extends AppWebTestCase
 
         $this->client->request('GET', '/transaction?query=Rent%20March');
         self::assertSelectorTextContains('table.mm-grid', 'Listed payee');
+    }
+
+    public function testShortSearchTermsShowTheMonth(): void
+    {
+        $main = $this->data->subAccount($this->data->account());
+        $this->data->setMain($main);
+        $this->data->transaction($main, 'March payee', 1000, null, new \DateTime('2001-03-05'));
+        $this->data->transaction($main, 'April payee', 1000, null, new \DateTime('2001-04-05'));
+
+        $this->client->request('GET', '/transaction?month=3&year=2001&query=pa');
+        self::assertSelectorTextContains('table.mm-grid', 'March payee');
+        self::assertSelectorTextNotContains('table.mm-grid', 'April payee');
+
+        $this->client->request('GET', '/transaction?month=3&year=2001&query=pay');
+        self::assertSelectorTextContains('table.mm-grid', 'April payee');
+    }
+
+    public function testSearchListsTheNewestMatchesUpToTheLimit(): void
+    {
+        $main = $this->data->subAccount($this->data->account());
+        $this->data->setMain($main);
+        $day = new \DateTimeImmutable('2001-01-01');
+        for ($i = 0; $i <= TransactionRepository::SEARCH_LIMIT; ++$i) {
+            $this->data->transaction($main, 'Bakery '.($i + 1), 100, null, \DateTime::createFromImmutable($day->modify("+$i days")));
+        }
+        $this->data->transaction($main, 'Rabatt 5% heute', 100, null, new \DateTime('2001-01-01'));
+        $this->data->transaction($main, 'Rabatt 50 heute', 100, null, new \DateTime('2001-01-01'));
+
+        $crawler = $this->client->request('GET', '/transaction?query=bakery');
+        self::assertCount(TransactionRepository::SEARCH_LIMIT, $crawler->filter('tr[id^="transaction-list-item-"]'));
+        self::assertSelectorTextContains('table.mm-grid', 'Showing the newest 500 of 501 matches');
+        self::assertSelectorTextContains('table.mm-grid', 'Bakery 501');
+        self::assertSelectorTextNotContains('table.mm-grid', 'Bakery 1 ');
+
+        $crawler = $this->client->request('GET', '/transaction?query=5%25%20h');
+        self::assertCount(1, $crawler->filter('tr[id^="transaction-list-item-"]'));
+        self::assertSelectorTextNotContains('table.mm-grid', 'Showing the newest');
     }
 
     public function testOnlyTheMainAccountIsListed(): void

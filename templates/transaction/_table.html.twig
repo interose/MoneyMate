@@ -17,6 +17,13 @@
         </tr>
     </thead>
     <tbody>
+    {% if searchTotal ?? null and searchTotal > transactions|length %}
+        <tr>
+            <td colspan="5" class="!border-r-0 text-center text-mm-muted">
+                Showing the newest {{ transactions|length|number_format(0, ',', '.') }} of {{ searchTotal|number_format(0, ',', '.') }} matches. Narrow the search to see older ones.
+            </td>
+        </tr>
+    {% endif %}
     {% for transaction in transactions %}
         {% if transaction.hasSplitTransactions %}
             {% for splitTransaction in transaction.splitTransactions %}
@@ -32,7 +39,7 @@
     {% else %}
         <tr>
             <td colspan="5" class="!h-auto !border-r-0 py-16 text-center text-mm-muted">
-                {{ query ?? false ? 'No transactions match “' ~ query ~ '”.' : 'No transactions in this month.' }}
+                {{ isSearch ?? false ? 'No transactions match “' ~ query ~ '”.' : 'No transactions in this month.' }}
             </td>
         </tr>
     {% endfor %}

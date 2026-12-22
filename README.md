@@ -26,7 +26,7 @@ This software uses the charting library from [highcharts](https://www.highcharts
 # Getting Started
 Copy the .env file to .env.local and configure your environment. In order to use the FinTs library you have to register your software. Please check [phpFinTS](https://github.com/nemiah/phpFinTS#getting-started) for further information.
 
-MoneyMate requires PHP 8.2 or higher, symfony 7.1 and a database (MySQL, MariaDB, PostgreSQL)
+MoneyMate requires PHP 8.4 or higher with `pdo_sqlite` and `intl`. The data lives in one SQLite file per environment (`var/data_dev.db`), no database server is needed.
 
 Run the follwing commands to install the vendor files, prepare the database and start the local server
 
