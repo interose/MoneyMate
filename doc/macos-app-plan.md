@@ -203,14 +203,16 @@ No custom build needed. The full test suite passes under its PHP 8.6 (228 tests,
 - `intl` is required: `format_currency` and number input with the German locale don't work without it
   (the polyfill only supports `en`).
 - php-fints uses `curl`, `openssl`, `mbstring`, `iconv`, `simplexml`.
-- The static PHP has **no CA certificates**: `config/php/moneymate.ini` and `SSL_CERT_FILE` point to macOS'
-  `/etc/ssl/cert.pem`, otherwise HTTPS to the banks and Yahoo fails.
+- The static PHP has **no CA certificates**: without them HTTPS to the banks and Yahoo fails. macOS'
+  `/etc/ssl/cert.pem` is not enough (123 roots, lacks newer ones such as SSL.com 2022: `example.com` failed).
+  `config/php/moneymate.ini` and `SSL_CERT_FILE` use Mozilla's list from `composer/ca-bundle` (production
+  dependency, updated with `composer update`). Checked with the static PHP: Yahoo, ING, DKB, comdirect, Sparkasse.
 
 ### 3.2 Caddyfile and start script
 
 - `Caddyfile`: `php_server` on `public/`, `bind 127.0.0.1`, port `MONEYMATE_PORT` (default 8180), plain HTTP,
   only the host names `127.0.0.1` / `localhost` (400 otherwise), admin API off, Caddy storage in the data dir.
-- `bin/moneymate-start` (the launcher of phase 4 runs it): data dir `0700` with umask `077`, CA certificates,
+- `bin/moneymate-start` (the launcher of phase 4 runs it): data dir `0700` with umask `077`, CA certificates (Mozilla),
   cache cleared when the build stamp (`BUILD`, written by `bin/build-app`) or the app location changes,
   migrations, key check (refuses to start with a wrong key), then `frankenphp run`. Secrets via
   `bin/moneymate-keychain run`. Checked with a stand-in for the binary: all steps work.

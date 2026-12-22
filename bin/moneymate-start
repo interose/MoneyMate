@@ -28,8 +28,10 @@ umask 077
 mkdir -p "$MONEYMATE_DATA_DIR"
 chmod 700 "$MONEYMATE_DATA_DIR"
 
-# The static PHP has no CA certificates of its own: without them HTTPS to the banks and Yahoo fails
-export SSL_CERT_FILE=${SSL_CERT_FILE:-/etc/ssl/cert.pem}
+# The static PHP has no CA certificates of its own: without them HTTPS to the banks and Yahoo fails.
+# Mozilla's list (composer/ca-bundle); macOS' /etc/ssl/cert.pem lacks newer roots.
+export SSL_CERT_FILE=${SSL_CERT_FILE:-$APP_DIR/vendor/composer/ca-bundle/res/cacert.pem}
+[ -r "$SSL_CERT_FILE" ] || { echo "CA certificates not found: $SSL_CERT_FILE" >&2; exit 1; }
 export PHP_INI_SCAN_DIR=$APP_DIR/config/php
 
 # Prod doesn't notice code changes and compiles paths into the container: clear the cache when
