@@ -7,6 +7,9 @@ framework:
     # Note that the session will be started ONLY if you read or write from it.
     session:
         isolate_attributes: true
+        # not PHP's default (often a temp folder macOS clears): holds the pending FinTS dialog during a TAN
+        handler_id: session.handler.native_file
+        save_path: '%app.data_dir%/sessions/%kernel.environment%'
 
     #esi: true
     #fragments: true

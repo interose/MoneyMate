@@ -119,16 +119,18 @@ copy of your real data (after 1.8); one real fetch with a TAN.
 
 Inside an app bundle the code is read-only. Everything the app writes has to move to a data directory.
 
-### 2.1 Data directory
+### 2.1 Data directory (done)
 
 Environment variable `MONEYMATE_DATA_DIR` (default `var/` for development), in the app
-`~/Library/Application Support/MoneyMate/`:
+`~/Library/Application Support/MoneyMate/` (the launcher creates it with mode `0700`). Services get it as
+`%app.data_dir%`, resolved at runtime, so a ready-made container works for every user.
 
-- SQLite database `moneymate.db`
-- Bank logos: `BankLogoFetcher` writes to `public/uploads/bank-logos` today → data directory, served by a
-  small controller
-- Cache and logs: `Kernel::getCacheDir()` / `getLogDir()` from the environment
-- Sessions: `framework.session.save_path` in the data directory (holds the pending FinTS dialog during a TAN)
+- SQLite database: `DATABASE_URL`, set by the launcher to `<data dir>/moneymate.db`
+- Cache and logs: `Kernel::getCacheDir()` / `getLogDir()`; `getBuildDir()` (compiled container) stays with the
+  code, so the app can ship it prewarmed and read-only
+- Bank logos: `<data dir>/bank-logos`, served by `BankLogoController` (`/bank-logo/{file}`, plain file names only);
+  `account.logo_path` holds the file name (migration `Version20261222084747`)
+- Sessions: `<data dir>/sessions/<env>` (they hold the pending FinTS dialog during a TAN)
 
 ### 2.2 Production build
 

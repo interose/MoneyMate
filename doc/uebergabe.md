@@ -14,7 +14,7 @@ Käufen, Verkäufen und Kursen liegt nur auf dem Rechner, auf dem zuletzt gearbe
 3. `APP_DB_ENCRYPTION_KEY` muss derselbe sein wie auf dem anderen Rechner. Sonst lassen sich die Bankzugänge
    und das Börsenverlag-Passwort nicht entschlüsseln.
 4. `git pull`, `make install`, `bin/console doctrine:migrations:migrate`, `bin/console cache:clear --no-debug`, `make run`
-5. Optional `public/uploads/bank-logos` kopieren (nicht im Git).
+5. Optional `var/bank-logos` kopieren (nicht im Git).
 
 ## Zuletzt gemacht
 

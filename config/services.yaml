@@ -8,6 +8,11 @@
 parameters:
     app.product_name: '%env(resolve:PRODUCT_NAME)%'
     app.product_version: '%env(resolve:PRODUCT_VERSION)%'
+    # Everything the app writes: database (DATABASE_URL), cache and logs (Kernel), sessions,
+    # bank logos. MONEYMATE_DATA_DIR in the Mac app, var/ otherwise. Read at runtime, never
+    # compiled into the container: the app ships its container ready-made.
+    app.var_dir: '%kernel.project_dir%/var'
+    app.data_dir: '%env(default:app.var_dir:MONEYMATE_DATA_DIR)%'
 
 services:
     # default configuration for services in *this* file

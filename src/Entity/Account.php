@@ -52,7 +52,7 @@ class Account
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $website = null;
 
-    /** Public path of the fetched bank logo */
+    /** File name of the fetched bank logo in the data directory (BankLogoFetcher) */
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $logoPath = null;
 

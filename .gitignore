@@ -27,5 +27,4 @@
 ###< symfony/asset-mapper ###
 
 .idea
-/public/uploads
 .php-cs-fixer.cache
