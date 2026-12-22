@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+#
+# MoneyMate's secrets in the macOS Keychain (doc/macos-app-plan.md, step 2.3).
+#
+#   bin/moneymate-keychain status          which secrets are stored (never their values)
+#   bin/moneymate-keychain init            creates APP_SECRET and APP_DB_ENCRYPTION_KEY if missing
+#   bin/moneymate-keychain import          stores the values of this project's current configuration
+#                                          (.env, .env.local, ...): the move to the Keychain
+#   bin/moneymate-keychain set NAME        asks for one value (hidden input), e.g. PRODUCT_NAME
+#   bin/moneymate-keychain run CMD [ARGS]  runs CMD with the secrets as environment variables
+#   bin/moneymate-keychain show-key        prints the encryption key, to keep it with a backup
+#
+# Items: generic passwords, service "MoneyMate" (MONEYMATE_KEYCHAIN_SERVICE), account = name.
+# Values never go on a command line (other processes could read it): they reach `security -i`
+# through stdin, hex-encoded. A stored encryption key is never replaced.
+set -euo pipefail
+
+SERVICE=${MONEYMATE_KEYCHAIN_SERVICE:-MoneyMate}
+NAMES=(APP_SECRET APP_DB_ENCRYPTION_KEY PRODUCT_NAME)
+GENERATED=(APP_SECRET APP_DB_ENCRYPTION_KEY)
+
+cd "$(dirname "$0")/.."
+
+die() { echo "$*" >&2; exit 1; }
+
+known() {
+    local name
+    for name in "${NAMES[@]}"; do [ "$name" = "$1" ] && return 0; done
+    return 1
+}
+
+# value or empty; never fails. -w would print non-ASCII values as hex (ambiguous), so this reads
+# -g: password: "text" for plain ASCII, password: 0x<hex>  "..." otherwise
+get() {
+    local line
+    line=$(security find-generic-password -s "$SERVICE" -a "$1" -g 2>&1 >/dev/null | grep '^password: ' || true)
+    case "$line" in
+        "password: 0x"*) line=${line#password: 0x}; printf '%s' "${line%% *}" | xxd -r -p ;;
+        'password: "'*) line=${line#password: \"}; printf '%s' "${line%\"}" ;;
+    esac
+}
+
+# put NAME VALUE: through stdin, so the value is not in the process list
+put() {
+    local hex
+    hex=$(printf '%s' "$2" | xxd -p | tr -d '\n')
+    [ -n "$hex" ] || die "Refusing to store an empty $1."
+    printf 'add-generic-password -U -s %s -a %s -X %s\n' "$SERVICE" "$1" "$hex" | security -i >/dev/null
+    [ "$(get "$1")" = "$2" ] || die "Could not store $1 in the Keychain."
+}
+
+# store NAME VALUE unless the Keychain already has it; a different stored value is never replaced
+store_new() {
+    local current
+    current=$(get "$1")
+    if [ -z "$current" ]; then
+        put "$1" "$2"
+        echo "$1: stored"
+    elif [ "$current" = "$2" ]; then
+        echo "$1: already stored"
+    else
+        echo "$1: the Keychain holds another value, kept. Delete the item \"$SERVICE\" / $1 in Keychain Access first if this one is right." >&2
+        return 1
+    fi
+}
+
+case "${1:-}" in
+    status)
+        for name in "${NAMES[@]}"; do
+            if [ -n "$(get "$name")" ]; then echo "$name: stored"; else echo "$name: missing"; fi
+        done
+        ;;
+
+    init)
+        for name in "${GENERATED[@]}"; do
+            if [ -n "$(get "$name")" ]; then
+                echo "$name: already stored"
+            else
+                put "$name" "$(openssl rand -hex 32)"
+                echo "$name: created"
+            fi
+        done
+        [ -n "$(get PRODUCT_NAME)" ] || echo "PRODUCT_NAME: missing, your FinTS registration: bin/moneymate-keychain set PRODUCT_NAME"
+        ;;
+
+    import)
+        # Symfony loads the configuration itself; the values only pass through this pipe, hex-encoded
+        failed=0
+        while read -r name hex; do
+            if [ -z "$hex" ]; then
+                echo "$name: not set in this project's configuration, skipped"
+                continue
+            fi
+            store_new "$name" "$(printf '%s' "$hex" | xxd -r -p)" || failed=1
+        done < <(php -r '
+            require "vendor/autoload.php";
+            (new Symfony\Component\Dotenv\Dotenv())->bootEnv(".env");
+            foreach (array_slice($argv, 1) as $name) {
+                echo $name, " ", bin2hex((string) ($_SERVER[$name] ?? $_ENV[$name] ?? "")), "\n";
+            }' "${NAMES[@]}")
+        exit $failed
+        ;;
+
+    set)
+        name=${2:-}
+        known "$name" || die "Usage: $0 set ${NAMES[*]}"
+        [ -t 0 ] || die "set asks for the value: run it in a terminal."
+        read -rsp "$name: " value; echo
+        if [ "$name" = APP_DB_ENCRYPTION_KEY ]; then
+            store_new "$name" "$value"
+        else
+            put "$name" "$value"
+            echo "$name: stored"
+        fi
+        ;;
+
+    run)
+        shift
+        [ $# -gt 0 ] || die "Usage: $0 run COMMAND [ARGS]"
+        for name in "${NAMES[@]}"; do
+            value=$(get "$name")
+            [ -n "$value" ] || die "$name is missing in the Keychain: bin/moneymate-keychain status"
+            export "$name=$value"
+        done
+        exec "$@"
+        ;;
+
+    show-key)
+        [ -t 1 ] || die "show-key only prints to a terminal."
+        key=$(get APP_DB_ENCRYPTION_KEY)
+        [ -n "$key" ] || die "APP_DB_ENCRYPTION_KEY is missing in the Keychain."
+        echo "Keep this key with your backups: without it the bank credentials in a backup can't be decrypted."
+        echo "$key"
+        ;;
+
+    *)
+        sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//'
+        exit 1
+        ;;
+esac

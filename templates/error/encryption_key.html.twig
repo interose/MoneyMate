@@ -1,0 +1,24 @@
+{# Shown instead of any page while APP_DB_ENCRYPTION_KEY doesn't match the database (EncryptionKeyCheck).
+   Standalone on purpose: the navigation of base.html.twig could run into the same error. #}
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+    <head>
+        <meta charset="UTF-8">
+        <title>Wrong encryption key · MoneyMate</title>
+        {{ importmap('app') }}
+    </head>
+    <body class="font-ui bg-mm-bg text-mm-text text-[13px]">
+        <main class="max-w-xl mx-auto mt-24 p-8 rounded-xl border border-mm-border bg-mm-surface">
+            <h1 class="text-lg font-semibold mb-3">The encryption key doesn't match this database</h1>
+            <p class="text-mm-muted mb-3">
+                MoneyMate was started with another <span class="font-num">APP_DB_ENCRYPTION_KEY</span> than the one the
+                bank credentials in this database were encrypted with. To keep them safe, MoneyMate doesn't read or
+                store any credentials until the key is right.
+            </p>
+            <p class="text-mm-muted">
+                Start it with the original key: from the Keychain (<span class="font-num">bin/moneymate-keychain status</span>),
+                or the one you kept together with your backup.
+            </p>
+        </main>
+    </body>
+</html>

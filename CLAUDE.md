@@ -64,7 +64,9 @@ All bank communication goes through `FinTsSymfonyAdapter`. Callers never touch `
 
 ### Credentials encryption
 
-`Account` (a bank connection) stores the username, password, TAN mechanism and TAN medium encrypted. Their getters and setters take the `EncryptionService` as an argument, for example `getPassword(EncryptionService $crypto)` and `setPassword($plain, $crypto)`. You never read the raw property; `AccountManager` does the writing. The Börsenverlag password in the settings is encrypted too (`SettingsManager::getStockPublisherPassword()`). `EncryptionService` uses AES-256-CTR, and its key comes from `APP_DB_ENCRYPTION_KEY` (wired in `config/services.yaml`).
+`Account` (a bank connection) stores the username, password, TAN mechanism and TAN medium encrypted. Their getters and setters take the `EncryptionService` as an argument, for example `getPassword(EncryptionService $crypto)` and `setPassword($plain, $crypto)`. You never read the raw property; `AccountManager` does the writing. The Börsenverlag password in the settings is encrypted too (`SettingsManager::getStockPublisherPassword()`). `EncryptionService` uses AES-256-CTR, and its key comes from `APP_DB_ENCRYPTION_KEY` (wired in `config/services.yaml`). AES-CTR has no integrity check, so `EncryptionKeyCheck` guards the key: the setting `encryptionKeyCheck` holds an HMAC fingerprint of it; the first time it is stored only if every stored credential decrypts to readable text. With another key, encrypt/decrypt throw `EncryptionKeyMismatchException` (page `error/encryption_key.html.twig`, 503), checked once per request (`ResetInterface`). `bin/console app:encryption-key:check` runs the check. Fixtures use the container's `EncryptionService`, never a key of their own.
+
+Secrets of the Mac app (`APP_SECRET`, `APP_DB_ENCRYPTION_KEY`, `PRODUCT_NAME`) live in the macOS Keychain (service `MoneyMate`), managed by `bin/moneymate-keychain` (`status`, `init`, `import`, `set`, `run`, `show-key`); values never go on a command line or into a file.
 
 ### Turbo frame redirects
 

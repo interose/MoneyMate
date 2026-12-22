@@ -150,12 +150,19 @@ Environment variable `MONEYMATE_DATA_DIR` (default `var/` for development), in t
 - Fonts self-hosted in `assets/fonts` (Inter 4.1 variable, JetBrains Mono 2.304 regular/medium, OFL): no
   requests to Google, works offline.
 
-### 2.3 Secrets
+### 2.3 Secrets (done)
 
-- `APP_SECRET` and `APP_DB_ENCRYPTION_KEY` in the **macOS Keychain** (`security add-generic-password` /
-  `find-generic-password`), created on first start; the launcher (4.1) passes them as environment variables.
-- When moving from your current installation, the existing encryption key goes into the Keychain.
-- No secret in the bundle, in `.env` files or in logs.
+- `bin/moneymate-keychain`: `APP_SECRET`, `APP_DB_ENCRYPTION_KEY` and `PRODUCT_NAME` as generic passwords in the
+  **macOS Keychain** (service `MoneyMate`). `init` creates the first two, `import` takes all three from the current
+  configuration (the move), `set` asks for one, `run CMD` starts a command with them as environment variables
+  (the launcher, 4.1), `show-key` prints the key to keep with backups. Values pass `security -i` hex-encoded
+  through stdin, never a command line; a stored encryption key is never replaced.
+- Key check: AES-CTR has no integrity check, a wrong key just gives garbage, and new credentials would be stored
+  under a second key. `EncryptionKeyCheck` stores an HMAC fingerprint of the key (first time only if every stored
+  credential decrypts to readable text) and refuses any other key: page with status 503, nothing read or written.
+  `bin/console app:encryption-key:check` (also for the launcher).
+- Backups: the database alone is not enough, the key belongs with it (`show-key`).
+- No secret in the bundle (2.2), in `.env` files or in logs.
 
 ### 2.4 Prices
 
