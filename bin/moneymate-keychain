@@ -6,7 +6,7 @@
 #   bin/moneymate-keychain init            creates APP_SECRET and APP_DB_ENCRYPTION_KEY if missing
 #   bin/moneymate-keychain import          stores the values of this project's current configuration
 #                                          (.env, .env.local, ...): the move to the Keychain
-#   bin/moneymate-keychain set NAME        asks for one value (hidden input), e.g. PRODUCT_NAME
+#   bin/moneymate-keychain set NAME        asks for one value (hidden input, or one line on stdin), e.g. PRODUCT_NAME
 #   bin/moneymate-keychain run CMD [ARGS]  runs CMD with the secrets as environment variables
 #   bin/moneymate-keychain show-key        prints the encryption key, to keep it with a backup
 #
@@ -104,8 +104,12 @@ case "${1:-}" in
     set)
         name=${2:-}
         known "$name" || die "Usage: $0 set ${NAMES[*]}"
-        [ -t 0 ] || die "set asks for the value: run it in a terminal."
-        read -rsp "$name: " value; echo
+        if [ -t 0 ]; then
+            read -rsp "$name: " value; echo
+        else
+            # from a program (the menu bar app): one line on stdin
+            IFS= read -r value || true
+        fi
         if [ "$name" = APP_DB_ENCRYPTION_KEY ]; then
             store_new "$name" "$value"
         else

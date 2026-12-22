@@ -25,7 +25,7 @@ echo "==> Copying the sources to $TARGET"
 rm -rf "$TARGET"
 mkdir -p "$TARGET"
 git ls-files -z --cached --others --exclude-standard \
-    | grep -zvE '^(\.env|tests/|doc/|build/|phpunit|\.phpunit|Makefile$|compose\.ya?ml$|\.symfony\.local\.yaml$|local_copy$|README\.md$|CLAUDE\.md$|AGENTS\.md$|\.editorconfig$|\.gitignore$|settings-tw\.html$|bin/build-app$|bin/phpunit$)' \
+    | grep -zvE '^(\.env|tests/|doc/|build/|phpunit|\.phpunit|Makefile$|compose\.ya?ml$|\.symfony\.local\.yaml$|local_copy$|README\.md$|CLAUDE\.md$|AGENTS\.md$|\.editorconfig$|\.gitignore$|settings-tw\.html$|bin/build-app$|bin/build-macos-app$|bin/phpunit$|src/MacApp/)' \
     | while IFS= read -r -d '' file; do [ -e "$file" ] && printf '%s\0' "$file"; done \
     | rsync -a --from0 --files-from=- ./ "$TARGET/"
 

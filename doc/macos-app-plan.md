@@ -228,17 +228,30 @@ fetches prices and handles a TAN.
 
 ## Phase 4: macOS packaging
 
-### 4.1 App bundle
+### 4.1 App bundle (done, still to try on your Mac)
 
-`MoneyMate.app/Contents/MacOS/` contains the FrankenPHP binary and a launcher that:
+`make app` (`bin/build-macos-app`) builds `build/MoneyMate.app` (269 MB):
 
-1. creates the data directory and the Keychain entries if missing
-2. backs up the database before migrations (`VACUUM INTO 'moneymate-<date>.db'`, keep the last 5)
-3. runs `doctrine:migrations:migrate -n`
-4. starts FrankenPHP and opens `http://127.0.0.1:<port>` in the browser
-5. stops cleanly on quit (menu bar item or Dock)
+- `Contents/MacOS/MoneyMate`: menu bar app (`src/MacApp/main.swift`, Swift/AppKit, `swiftc`, no Xcode project), no
+  Dock icon. Menu: state, Open MoneyMate, Show Logs, Show Data Folder, Restart Server, Enter FinTS Registration
+  (only while missing), Open at Login (`SMAppService`), Quit. One instance: a second start only opens the browser.
+- `Contents/MacOS/frankenphp`: official binary, version and SHA-256 pinned in the script, cached in `var/frankenphp/`
+- `Contents/Resources/app`: the production build (2.2)
+- Ad-hoc signed; the signature stays valid while it runs (nothing is written into the bundle)
 
-Start at login (optional): LaunchAgent in `~/Library/LaunchAgents/`.
+On start the app runs `bin/moneymate-keychain init` (creates the app secret and the key if missing), asks for the
+FinTS registration if missing, then `bin/moneymate-keychain run bin/moneymate-start`:
+
+1. data directory `0700`, umask `077`
+2. backup before pending migrations (`VACUUM INTO backups/moneymate-<time>-before-migration.db`, last 5 kept;
+   if the backup fails, nothing is migrated and the server doesn't start)
+3. `doctrine:migrations:migrate`, key check
+4. FrankenPHP; the app opens `http://127.0.0.1:8180` when it answers
+5. Quit (menu, SIGTERM, logout): SIGTERM to FrankenPHP, SIGKILL after 5 s
+
+Checked with test overrides (own data folder and Keychain entry): ready after about 3 s, pages 200, quit stops
+the server and frees the port, backups with a quote in the path. Not checked yet: the menu by hand, the FinTS
+dialog, Open at Login, the move of your real data (4.4).
 
 ### 4.2 Signing and distribution
 
@@ -249,7 +262,13 @@ Start at login (optional): LaunchAgent in `~/Library/LaunchAgents/`.
 
 ### 4.3 Backups
 
-Daily copy of the database (`VACUUM INTO`) in the data directory, plus "Export backup" in Settings.
+Before migrations: done (4.1). Still open: a daily copy (`VACUUM INTO`) in the data directory, plus
+"Export backup" in Settings; the key belongs with every backup (`bin/moneymate-keychain show-key`).
+
+### 4.4 Moving your data into the app
+
+Once: your secrets into the Keychain (`bin/moneymate-keychain import`), then `var/data_dev.db` (with the app
+stopped) to `~/Library/Application Support/MoneyMate/moneymate.db`, and `var/bank-logos/` to the same folder.
 
 ---
 

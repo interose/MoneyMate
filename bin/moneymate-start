@@ -9,7 +9,7 @@
 # MONEYMATE_PORT. The secrets come from the Keychain (bin/moneymate-keychain run).
 #
 # Steps: data directory (0700, umask 077), CA certificates for HTTPS to the banks, cache cleared
-# when the app changed, key check, migrations, then the server.
+# when the app changed, backup before migrations (last 5 kept), migrations, key check, then the server.
 set -euo pipefail
 
 APP_DIR=$(cd "$(dirname "$0")/.." && pwd)
@@ -46,6 +46,16 @@ fi
 cd "$APP_DIR"
 console() { "$FRANKENPHP" php-cli bin/console --no-interaction "$@"; }
 
+# Before migrations change the database: a consistent copy (VACUUM INTO), the last 5 are kept
+DB="$MONEYMATE_DATA_DIR/moneymate.db"
+if [ -s "$DB" ] && ! console doctrine:migrations:up-to-date --quiet 2>/dev/null; then
+    mkdir -p "$MONEYMATE_DATA_DIR/backups"
+    BACKUP="$MONEYMATE_DATA_DIR/backups/moneymate-$(date +%Y%m%d-%H%M%S)-before-migration.db"
+    SQL_PATH=${BACKUP//"'"/"''"} # a quote in the path is doubled in SQL
+    console dbal:run-sql "VACUUM INTO '$SQL_PATH'" --quiet # fails = no migration, no start
+    echo "Backup before migration: $BACKUP"
+    ls -1t "$MONEYMATE_DATA_DIR/backups"/moneymate-*-before-migration.db | tail -n +6 | while IFS= read -r old; do rm -f "$old"; done
+fi
 console doctrine:migrations:migrate --allow-no-migration --quiet
 console app:encryption-key:check --quiet || { echo "The encryption key doesn't match the database: not starting." >&2; exit 1; }
 
