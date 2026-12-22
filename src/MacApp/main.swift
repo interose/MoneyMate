@@ -3,11 +3,11 @@
 // this folder out.
 //
 // Starts the server (Resources/app/bin/moneymate-start through bin/moneymate-keychain run, with
-// Contents/MacOS/frankenphp), shows its state in the menu bar, opens the browser when it is ready
-// and stops it on quit.
+// Contents/MacOS/frankenphp), shows its state in the menu bar, opens its window (MainWindow.swift)
+// when it is ready and stops it on quit.
 //
 // For tests, the environment can override: MONEYMATE_DATA_DIR, MONEYMATE_KEYCHAIN_SERVICE,
-// MONEYMATE_PORT, MONEYMATE_NO_BROWSER=1 (don't open the browser).
+// MONEYMATE_PORT, MONEYMATE_NO_WINDOW=1 (don't open the window when the server is ready).
 
 import AppKit
 import ServiceManagement
@@ -25,7 +25,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var statusItem: NSStatusItem!
     private let stateItem = NSMenuItem(title: "Starting…", action: nil, keyEquivalent: "")
-    private let openItem = NSMenuItem(title: "Open MoneyMate", action: #selector(openInBrowser), keyEquivalent: "o")
+    private let openItem = NSMenuItem(title: "Open MoneyMate", action: #selector(openWindow), keyEquivalent: "o")
+    private let browserItem = NSMenuItem(title: "Open in Browser", action: #selector(openInBrowser), keyEquivalent: "")
+    private var mainWindow: MainWindow!
+    private static let showNotification = Notification.Name("local.moneymate.app.show")
     private let restartItem = NSMenuItem(title: "Restart Server", action: #selector(restart), keyEquivalent: "")
     private let productNameItem = NSMenuItem(title: "Enter FinTS Registration…", action: #selector(askProductName), keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
@@ -37,14 +40,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var signalSources: [DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // one MoneyMate at a time: a second start only opens the browser
+        // one MoneyMate at a time: a second start brings the first one's window to the front
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
             .filter { $0 != NSRunningApplication.current }
         if !others.isEmpty {
-            NSWorkspace.shared.open(url)
+            DistributedNotificationCenter.default().postNotificationName(Self.showNotification, object: nil,
+                                                                         userInfo: nil, deliverImmediately: true)
             NSApp.terminate(nil)
             return
         }
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(openWindow),
+                                                            name: Self.showNotification, object: nil)
+
+        mainWindow = MainWindow(home: url)
+        NSApp.mainMenu = buildMainMenu(window: mainWindow, openInBrowser: #selector(openInBrowser), delegate: self)
 
         // SIGTERM/SIGINT (kill, logout scripts) quit properly, so the server doesn't stay behind
         for sig in [SIGTERM, SIGINT] {
@@ -70,11 +79,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.autoenablesItems = false
         stateItem.isEnabled = false
-        for item in [openItem, restartItem, productNameItem, loginItem] {
+        for item in [openItem, browserItem, restartItem, productNameItem, loginItem] {
             item.target = self
         }
         menu.addItem(stateItem)
         menu.addItem(openItem)
+        menu.addItem(browserItem)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Show Logs", action: #selector(showLogs), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Show Data Folder", action: #selector(showDataFolder), keyEquivalent: "").target = self
@@ -106,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setState(_ text: String, ready: Bool) {
         stateItem.title = text
-        openItem.isEnabled = ready
+        browserItem.isEnabled = ready
         statusItem.button?.appearsDisabled = !ready
     }
 
@@ -181,7 +191,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     guard self.readyTimer === timer, timer.isValid else { return }
                     timer.invalidate()
                     self.setState("Running on 127.0.0.1:\(self.port)", ready: true)
-                    if self.env["MONEYMATE_NO_BROWSER"] != "1" { self.openInBrowser() }
+                    self.mainWindow.serverDidStart()
+                    if self.env["MONEYMATE_NO_WINDOW"] != "1" { self.mainWindow.show() }
                 }
             }.resume()
         }
@@ -192,6 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server = nil
         readyTimer?.invalidate()
         if quitting { return }
+        mainWindow.serverDidStop()
         fail("The server stopped (exit code \(process.terminationStatus)).")
     }
 
@@ -258,7 +270,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Actions
 
-    @objc private func openInBrowser() {
+    @objc private func openWindow() {
+        mainWindow.show()
+    }
+
+    /// Finder or Dock click while running
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        mainWindow?.show()
+        return false
+    }
+
+    @objc func openInBrowser() {
         NSWorkspace.shared.open(url)
     }
 
@@ -337,8 +359,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+// bin/build-macos-app: MoneyMate --render-icon <file.png>
+if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--render-icon" {
+    exit(renderIcon(to: CommandLine.arguments[2]) ? 0 : 1)
+}
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
-app.setActivationPolicy(.accessory) // menu bar only, no Dock icon
+app.setActivationPolicy(.accessory) // menu bar only; a Dock icon only while the window is open
 app.run()

@@ -5,7 +5,7 @@
 #
 #   bin/build-macos-app
 #
-#   Contents/MacOS/MoneyMate     menu bar app (src/MacApp, swiftc)
+#   Contents/MacOS/MoneyMate     menu bar app and window (src/MacApp, swiftc)
 #   Contents/MacOS/frankenphp    official FrankenPHP binary, pinned version, checksum verified
 #   Contents/Resources/app       production build (bin/build-app)
 #
@@ -37,7 +37,18 @@ bin/build-app build/app
 echo "==> Bundle"
 rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
-swiftc -swift-version 5 -O -target arm64-apple-macos13.0 -o "$OUT/Contents/MacOS/MoneyMate" src/MacApp/main.swift
+swiftc -swift-version 5 -O -target arm64-apple-macos13.0 -o "$OUT/Contents/MacOS/MoneyMate" src/MacApp/*.swift
+
+# App icon: drawn by the app itself (MainWindow.swift, renderIcon), all sizes via sips
+ICONSET=$(mktemp -d)/AppIcon.iconset
+mkdir -p "$ICONSET"
+"$OUT/Contents/MacOS/MoneyMate" --render-icon "$ICONSET/icon_512x512@2x.png"
+for size in 16 32 128 256 512; do
+    sips -z $size $size "$ICONSET/icon_512x512@2x.png" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+    [ $size -eq 512 ] || sips -z $((size * 2)) $((size * 2)) "$ICONSET/icon_512x512@2x.png" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$ICONSET" -o "$OUT/Contents/Resources/AppIcon.icns"
+rm -rf "$(dirname "$ICONSET")"
 cp "$BIN" "$OUT/Contents/MacOS/frankenphp"
 chmod 755 "$OUT/Contents/MacOS/frankenphp"
 ditto build/app "$OUT/Contents/Resources/app"
@@ -53,6 +64,7 @@ cat > "$OUT/Contents/Info.plist" <<EOF
     <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
     <key>CFBundleExecutable</key><string>MoneyMate</string>
     <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
     <key>CFBundleVersion</key><string>$(cat build/app/BUILD)</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>

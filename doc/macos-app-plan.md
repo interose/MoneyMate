@@ -273,6 +273,18 @@ Done (2026-12-22), all with `VACUUM INTO` in `<data dir>/backups`:
 Restore: quit the app, replace `moneymate.db` with the copy, delete `moneymate.db-wal` and `moneymate.db-shm`,
 start the app.
 
+### 4.5 App window (done 2026-12-22)
+
+The app opens its own window (`src/MacApp/MainWindow.swift`, WKWebView) instead of the browser:
+
+- only `http://127.0.0.1:<port>` loads in it; other links open in the default browser; no JS bridge
+- downloads (Export backup) through a save panel, JS alert/confirm as sheets
+- while it is open: Dock icon and main menu (Edit: copy/paste, View: reload ⌘R, back/forward, zoom,
+  Open in Browser ⇧⌘B); closed (⌘W): menu bar only again, the server keeps running
+- size and position are remembered; a second start or a click in Finder brings it to the front
+- app icon drawn by the app itself (`--render-icon`), turned into `AppIcon.icns` by the build
+- "Open in Browser" stays in both menus
+
 ### 4.4 Moving your data into the app
 
 Once: your secrets into the Keychain (`bin/moneymate-keychain import`), then `var/data_dev.db` (with the app
