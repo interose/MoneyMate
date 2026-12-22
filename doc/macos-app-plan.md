@@ -90,7 +90,7 @@ The 16 migrations in `migrations/` are MySQL SQL and do not run on SQLite.
 - New tests: monthly totals and spending per month on SQLite, umlaut search, champion import (truncate),
   fractional quantities, foreign keys are enforced.
 
-### 1.8 Moving your data from MySQL
+### 1.8 Moving your data from MySQL (done)
 
 Console command `app:import-mysql <mysql-url>` (new, `src/Command/ImportMysqlCommand.php`):
 
@@ -99,13 +99,14 @@ Console command `app:import-mysql <mysql-url>` (new, `src/Command/ImportMysqlCom
 - Afterwards compares the row counts per table and prints them.
 - **`APP_DB_ENCRYPTION_KEY` must stay the same**, otherwise the bank logins and the Börsenverlag password can't
   be decrypted. The key moves into the Keychain later (2.3).
-- Needs `pdo_mysql` once on the development Mac, not in the app. Delete the command after the move.
+- Needs `pdo_mysql` once on the development Mac, not in the app. Deleted after the move (still in git history).
 
-### 1.9 Cleanup
+### 1.9 Cleanup (done)
 
-- `compose.yaml` / `compose.override.yaml`: remove the Postgres service
-- `Makefile`: `prepare-db`, `reset-db` and `test` for SQLite (no `database:create`/`drop`; delete the file)
-- `CLAUDE.md`: stack (SQLite), raw SQL notes (`strftime`, `mm_lower`, `bank_transaction`), tests, schema workflow
+- `compose.yaml`: Postgres service removed, only Mailpit left; `compose.override.yaml` deleted
+- `Makefile`: `prepare-db`, `reset-db` and `test` for SQLite
+- `CLAUDE.md`, `README.md`: SQLite only
+- `app:import-mysql`, `MysqlImporter` and its test deleted
 
 ### 1.10 Done when
 
