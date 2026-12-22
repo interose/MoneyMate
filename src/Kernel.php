@@ -30,35 +30,14 @@ class Kernel extends BaseKernel
         return null === $dataDir ? parent::getLogDir() : $dataDir.'/log';
     }
 
-    /**
-     * PHP's own default is UTC; times are shown and stored in the Mac's timezone instead.
-     */
+    /** Only used in Germany: PHP's own default (UTC) would show every time 1-2 hours behind. */
+    public const TIMEZONE = 'Europe/Berlin';
+
     public function boot(): void
     {
-        if (null !== $timezone = self::timezone()) {
-            date_default_timezone_set($timezone);
-        }
+        date_default_timezone_set(self::TIMEZONE);
 
         parent::boot();
-    }
-
-    /**
-     * MONEYMATE_TIMEZONE if set, otherwise the Mac's (/etc/localtime links to …/zoneinfo/Europe/Berlin);
-     * null keeps PHP's default.
-     */
-    public static function timezone(string $localtime = '/etc/localtime'): ?string
-    {
-        $candidates = [
-            $_SERVER['MONEYMATE_TIMEZONE'] ?? $_ENV['MONEYMATE_TIMEZONE'] ?? getenv('MONEYMATE_TIMEZONE') ?: '',
-            preg_match('~/zoneinfo/(.+)$~', (string) @readlink($localtime), $m) ? $m[1] : '',
-        ];
-        foreach ($candidates as $candidate) {
-            if ('' !== $candidate && \in_array($candidate, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true)) {
-                return $candidate;
-            }
-        }
-
-        return null;
     }
 
     private static function dataDir(): ?string

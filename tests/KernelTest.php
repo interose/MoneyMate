@@ -61,32 +61,6 @@ class KernelTest extends TestCase
         self::assertSame('/data/b/log', (new Kernel('prod', false))->getLogDir());
     }
 
-    public function testTimezoneComesFromTheMacUnlessSetExplicitly(): void
-    {
-        $saved = $_SERVER['MONEYMATE_TIMEZONE'] ?? null;
-        $dir = sys_get_temp_dir().'/moneymate-tz-'.bin2hex(random_bytes(4));
-        mkdir($dir);
-        symlink('/var/db/timezone/zoneinfo/America/New_York', $dir.'/localtime');
-
-        try {
-            $_SERVER['MONEYMATE_TIMEZONE'] = 'Asia/Tokyo';
-            self::assertSame('Asia/Tokyo', Kernel::timezone($dir.'/localtime'));
-
-            $_SERVER['MONEYMATE_TIMEZONE'] = 'Not/AZone';
-            self::assertSame('America/New_York', Kernel::timezone($dir.'/localtime'), 'an unknown name is ignored');
-
-            unset($_SERVER['MONEYMATE_TIMEZONE']);
-            self::assertSame('America/New_York', Kernel::timezone($dir.'/localtime'));
-            self::assertNull(Kernel::timezone($dir.'/missing'), 'nothing found: PHP keeps its default');
-        } finally {
-            unlink($dir.'/localtime');
-            rmdir($dir);
-            if (null !== $saved) {
-                $_SERVER['MONEYMATE_TIMEZONE'] = $saved;
-            }
-        }
-    }
-
     public function testBootSetsTheTimezone(): void
     {
         $before = date_default_timezone_get();
@@ -95,7 +69,7 @@ class KernelTest extends TestCase
 
         try {
             $kernel->boot();
-            self::assertSame('Europe/Berlin', date_default_timezone_get(), 'from MONEYMATE_TIMEZONE in phpunit.xml.dist');
+            self::assertSame('Europe/Berlin', date_default_timezone_get());
         } finally {
             $kernel->shutdown();
             date_default_timezone_set($before);
