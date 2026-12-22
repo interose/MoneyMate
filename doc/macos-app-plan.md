@@ -198,7 +198,7 @@ PHP extensions (from the code and `composer check-platform-reqs`):
 
 Checked (2026-12-22): `frankenphp-mac-arm64` v1.14.2, SHA-256 matches the release digest, contains **PHP 8.6.1**
 (development: 8.5) and Caddy 2.11.9, has all extensions above plus OPcache. Only ad-hoc signed (phase 4 signs).
-No custom build needed. Still to check: the test suite under its PHP 8.6.
+No custom build needed. The full test suite passes under its PHP 8.6 (228 tests, no new deprecations).
 
 - `intl` is required: `format_currency` and number input with the German locale don't work without it
   (the polyfill only supports `en`).
