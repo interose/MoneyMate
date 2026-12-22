@@ -30,6 +30,37 @@ class Kernel extends BaseKernel
         return null === $dataDir ? parent::getLogDir() : $dataDir.'/log';
     }
 
+    /**
+     * PHP's own default is UTC; times are shown and stored in the Mac's timezone instead.
+     */
+    public function boot(): void
+    {
+        if (null !== $timezone = self::timezone()) {
+            date_default_timezone_set($timezone);
+        }
+
+        parent::boot();
+    }
+
+    /**
+     * MONEYMATE_TIMEZONE if set, otherwise the Mac's (/etc/localtime links to …/zoneinfo/Europe/Berlin);
+     * null keeps PHP's default.
+     */
+    public static function timezone(string $localtime = '/etc/localtime'): ?string
+    {
+        $candidates = [
+            $_SERVER['MONEYMATE_TIMEZONE'] ?? $_ENV['MONEYMATE_TIMEZONE'] ?? getenv('MONEYMATE_TIMEZONE') ?: '',
+            preg_match('~/zoneinfo/(.+)$~', (string) @readlink($localtime), $m) ? $m[1] : '',
+        ];
+        foreach ($candidates as $candidate) {
+            if ('' !== $candidate && \in_array($candidate, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
     private static function dataDir(): ?string
     {
         // same order as Symfony's env lookup: web servers often pass it only to $_ENV / getenv()
