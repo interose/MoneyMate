@@ -11,16 +11,16 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 
 class BankLogoFetcherTest extends TestCase
 {
-    private string $publicDir;
+    private string $logoDir;
 
     protected function setUp(): void
     {
-        $this->publicDir = sys_get_temp_dir().'/mm-logo-test-'.uniqid();
+        $this->logoDir = sys_get_temp_dir().'/mm-logo-test-'.uniqid();
     }
 
     protected function tearDown(): void
     {
-        (new Filesystem())->remove($this->publicDir);
+        (new Filesystem())->remove($this->logoDir);
     }
 
     /**
@@ -52,10 +52,10 @@ class BankLogoFetcherTest extends TestCase
             };
         });
 
-        $path = $this->fetcher($client)->fetch('bank.example', 'Example Bank');
+        $file = $this->fetcher($client)->fetch('bank.example', 'Example Bank');
 
-        self::assertMatchesRegularExpression('~^/uploads/bank-logos/example-bank-[0-9a-f]{8}\.png$~', $path);
-        self::assertSame('PNGDATA', file_get_contents($this->publicDir.$path));
+        self::assertMatchesRegularExpression('~^example-bank-[0-9a-f]{8}\.png$~', $file);
+        self::assertSame('PNGDATA', file_get_contents($this->logoDir.'/'.$file));
         self::assertSame(['https://bank.example/', 'https://bank.example/touch.png'], $requested);
     }
 
@@ -81,6 +81,6 @@ class BankLogoFetcherTest extends TestCase
 
     private function fetcher(MockHttpClient $client): BankLogoFetcher
     {
-        return new BankLogoFetcher($client, new NullLogger(), $this->publicDir);
+        return new BankLogoFetcher($client, new NullLogger(), $this->logoDir);
     }
 }

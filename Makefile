@@ -32,6 +32,16 @@ clean:
 	rm -rf var/log/*
 	rm -rf var/tailwind/*
 
+# Production build for the Mac app in build/app (bin/build-app): no dev packages, no secrets, read-only
+.PHONY: build-app
+build-app:
+	bin/build-app
+
+# The Mac app in build/MoneyMate.app (bin/build-macos-app): menu bar app, FrankenPHP, the build; ad-hoc signed
+.PHONY: app
+app:
+	bin/build-macos-app
+
 
 
 # Test database (its own SQLite file): deleted, migrated and filled with the fixtures, then PHPUnit.

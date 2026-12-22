@@ -10,6 +10,8 @@ MoneyMate is a self-hosted personal finance manager (Symfony 8.2, PHP 8.4+). It 
 - Frontend: Stimulus + Turbo + Symfony UX (Live Components, Twig Components), Tailwind via `symfonycasts/tailwind-bundle`, Highcharts. Assets are served by AssetMapper/importmap. There is **no Node/webpack build step**.
 - PHPUnit 9.5 via `symfony/phpunit-bridge`, plus DoctrineFixturesBundle + FakerPHP for fake data
 - DB: **SQLite only** (the MySQL data was moved over with a one-time import, see `doc/macos-app-plan.md`). One file per environment, e.g. `var/data_dev.db` / `var/data_test.db` via `DATABASE_URL`. `SqliteSetupMiddleware` (`src/Lib/Database`) turns on foreign keys, WAL and `busy_timeout` per connection. `TRANSACTION` is an SQLite keyword: the `Transaction` entity lives in the table `bank_transaction`. Raw SQL uses SQLite functions (`strftime`, `x IS NULL`); DQL `MONTH()`/`YEAR()` come from `DoctrineExtensions\Query\Sqlite`. German text (`SqliteText`, registered by the middleware): `LIKE` ignores case and accents and treats ß as ss (SQLite's own only knows ASCII); columns mapped with `options: ['collation' => 'NOCASE']` sort in German order because the middleware replaces `NOCASE`. New text columns that lists are sorted by get this collation too; never index such a column (its order would differ between the app and tools without the middleware). SQLite has no decimal type: `SqliteDecimalType` (replaces Doctrine's `decimal` in `doctrine.yaml`) hands decimals to PHP as plain strings (`0.000001`, never `1.0E-6`); precision is that of a float (about 15 significant digits). No database server: `compose.yaml` only runs Mailpit.
+- Timezone: always `Europe/Berlin` (`Kernel::TIMEZONE`, set in `Kernel::boot()`), not PHP's default UTC. Datetimes stored before 2026-12-22 were written in UTC.
+- Data directory: everything the app writes (cache and logs via `Kernel`, sessions, bank logos, in the Mac app also the database) goes to `MONEYMATE_DATA_DIR`, default `var/`. Services get it as `%app.data_dir%` (resolved at runtime, never compiled in). Never write into the code folder (`public/` included): it is read-only in the Mac app. The compiled container lives there too (its paths are compiled in, so it can't ship prewarmed); prod doesn't notice code changes, so the cache is cleared when the app is updated.
 
 ## Commands
 
@@ -21,6 +23,9 @@ The local workflow goes through the `Makefile`. Use these targets over ad hoc `b
 - `make reset-db`: delete the database file, migrate and load fixtures (destroys local data)
 - `make run`: `symfony server:start -d` (needs the Symfony CLI)
 - `make clean`: clear `var/cache`, `var/log`, `var/tailwind`
+- `bin/moneymate-start` (in a build): starts the Mac app's server with FrankenPHP (`Caddyfile`, `config/php/moneymate.ini`): data dir, CA certificates, cache clear on a new build, backup before pending migrations (`backups/`, last 5), migrations, key check, then `frankenphp run` on `127.0.0.1:8180`. Run it through `bin/moneymate-keychain run`.
+- `make app`: `build/MoneyMate.app` (`bin/build-macos-app`): a Dock app with one window, closing it quits and stops the server (`src/MacApp/*.swift`, Swift/AppKit/WKWebView, compiled with `swiftc`, not PHP; the window loads only the local server, other links open in the browser, downloads go through a save panel, no JS bridge), the official FrankenPHP binary (version and SHA-256 pinned in the script, cached in `var/frankenphp/`) and the production build; ad-hoc signed, own Mac only. The app runs `bin/moneymate-keychain run bin/moneymate-start`; for tests it takes `MONEYMATE_DATA_DIR`, `MONEYMATE_KEYCHAIN_SERVICE`, `MONEYMATE_PORT`, `MONEYMATE_NO_WINDOW=1` from the environment (start `Contents/MacOS/MoneyMate` directly), so tests never touch the real Keychain entry or data folder.
+- `make build-app`: production build for the Mac app in `build/app` (`bin/build-app`): files git knows about without `.env*`/tests/docs, a generated `.env` without secrets, no dev packages, compiled assets. It runs read-only; the secrets (`APP_SECRET`, `APP_DB_ENCRYPTION_KEY`, `PRODUCT_NAME`) come from the environment. Prod logs to `<data dir>/log/prod-<date>.log` (14 days).
 
 Tailwind: `.symfony.local.yaml` starts a `tailwind:build --watch` worker together with the Symfony server. Without the Symfony CLI, run `bin/console tailwind:build --watch` yourself.
 
@@ -62,7 +67,9 @@ All bank communication goes through `FinTsSymfonyAdapter`. Callers never touch `
 
 ### Credentials encryption
 
-`Account` (a bank connection) stores the username, password, TAN mechanism and TAN medium encrypted. Their getters and setters take the `EncryptionService` as an argument, for example `getPassword(EncryptionService $crypto)` and `setPassword($plain, $crypto)`. You never read the raw property; `AccountManager` does the writing. The Börsenverlag password in the settings is encrypted too (`SettingsManager::getStockPublisherPassword()`). `EncryptionService` uses AES-256-CTR, and its key comes from `APP_DB_ENCRYPTION_KEY` (wired in `config/services.yaml`).
+`Account` (a bank connection) stores the username, password, TAN mechanism and TAN medium encrypted. Their getters and setters take the `EncryptionService` as an argument, for example `getPassword(EncryptionService $crypto)` and `setPassword($plain, $crypto)`. You never read the raw property; `AccountManager` does the writing. The Börsenverlag password in the settings is encrypted too (`SettingsManager::getStockPublisherPassword()`). `EncryptionService` uses AES-256-CTR, and its key comes from `APP_DB_ENCRYPTION_KEY` (wired in `config/services.yaml`). AES-CTR has no integrity check, so `EncryptionKeyCheck` guards the key: the setting `encryptionKeyCheck` holds an HMAC fingerprint of it; the first time it is stored only if every stored credential decrypts to readable text. With another key, encrypt/decrypt throw `EncryptionKeyMismatchException` (page `error/encryption_key.html.twig`, 503), checked once per request (`ResetInterface`). `bin/console app:encryption-key:check` runs the check. Fixtures use the container's `EncryptionService`, never a key of their own.
+
+Secrets of the Mac app (`APP_SECRET`, `APP_DB_ENCRYPTION_KEY`, `PRODUCT_NAME`) live in the macOS Keychain (service `MoneyMate`), managed by `bin/moneymate-keychain` (`status`, `init`, `import`, `set`, `run`, `show-key`); values never go on a command line or into a file.
 
 ### Turbo frame redirects
 
@@ -72,7 +79,7 @@ All bank communication goes through `FinTsSymfonyAdapter`. Callers never touch `
 
 - An `Account` has `SubAccount`s (one per IBAN). `SubAccount::$usage` (`SubAccountUsage`: checking = Girokonto, savings, depot, unused; column `account_usage`) says what is fetched. Exactly one enabled Girokonto is the **main account** (setting `mainAccount`, via `SubAccountManager::setMain()`, read with `SettingsManager::getMainAccount()`). It alone feeds Transactions, Overview, Categories and the rule test: the household queries in `TransactionRepository`/`CategoryRepository` take the main account as parameter. Other Girokonten only serve as a depot's clearing account.
 - Wizard (`SettingsAccountWizardController`): 1 connection + login, 2 TAN mode/medium (loaded from the bank, `account_tan_setup_controller.js`), 3 usage per account (all accounts the bank reports are added; the main account is only set on the accounts page, the wizard never changes it). The bank's account list is kept in the session (`wizard_subaccounts_{id}`).
-- `BankLogoFetcher` (`src/Lib/Bank`) guesses the website from the FinTS host and stores the biggest icon under `public/uploads/bank-logos` (gitignored).
+- `BankLogoFetcher` (`src/Lib/Bank`) guesses the website from the FinTS host and stores the biggest icon in the data directory (`bank-logos/`); `Account::$logoPath` is the file name, `BankLogoController` (`/bank-logo/{file}`) serves it.
 - A connection can only be removed while it has no imported transactions.
 
 ### Depot (`src/Lib/Depot`, `src/Lib/Market`)
@@ -103,6 +110,7 @@ Open points: TTWROR (needs quantities per day).
 
 ### Settings and other features
 
+- Backups (`src/Lib/Backup/DatabaseBackup`): `VACUUM INTO` on a connection of its own, in `<data dir>/backups`. Daily `moneymate-<Y-m-d>.db` after the first request of a day (`DailyBackupSubscriber`, `kernel.terminate`, parameter `app.daily_backup`, off in tests), the last 14 kept; "Export backup" in Settings (POST + CSRF, temporary copy deleted after sending); `bin/moneymate-start` adds one before pending migrations (last 5). Restore: quit the app, replace `moneymate.db` with the copy, delete `moneymate.db-wal` and `moneymate.db-shm`. The key (`bin/moneymate-keychain show-key`) belongs with every backup.
 - `SettingsManager` is a key/value store over the `Setting` entity, exposed to Twig through `SettingsExtension` (explicitly wired in `services.yaml`). Services that cache per request (`SettingsManager`, `CategoryEvaluator`, `RuleManager`) implement `ResetInterface`.
 - `OverviewManager` builds the Overview (`/`): KPIs, 12-month trend (Highcharts, `dashboard_chart_controller.js`), groups with `showOnOverview`, fixed-cost groups. `CategoryManager` does the Categories page (budgets in cents on `CategoryGroup::$budget`, `PALETTE`).
 - `src/Lib/Stock` (`ChampionImporter`, `ChampionUpdater`) backs `StockController` and the import command.
@@ -126,9 +134,10 @@ All pages use the "Graphite" design. The frame is `base.html.twig` (fonts, `data
 
 - Colours: CSS variables in `assets/styles/app.css`, exposed as Tailwind colours `mm-*` (`bg-mm-surface`, `text-mm-muted`, `bg-mm-accent/15`). Dark is the default; `data-theme="light"` on a wrapper switches. Don't use Tailwind's gray/slate/white or `dark:` variants; everything goes through `mm-*` so both themes work.
 - Category groups and charts use the 12-bit rainbow (`bg-rainbow-1` … `12`); the group's hex is stored on `CategoryGroup::$color`. Over budget is `rainbow-2`.
-- Fonts: Inter (`font-ui`, also `font-sans`) for the interface, JetBrains Mono (`font-num`, also `font-mono`) for dates, amounts, IBANs and patterns; both are loaded in `base.html.twig`.
+- Fonts: Inter (`font-ui`, also `font-sans`) for the interface, JetBrains Mono (`font-num`, also `font-mono`) for dates, amounts, IBANs and patterns; both are self-hosted in `assets/fonts` (`@font-face` in `app.css`, OFL licences next to them); never load anything from a CDN, the app must work offline.
 - Amounts: integer cents through the `|money` filter (`MoneyExtension`; `|money(true)` adds `+`) or `<twig:Ui:Amount cents="…">`.
 - Components (anonymous, `templates/components/Ui/`): `Ui:PageHeader`, `Ui:Button` (variant primary|secondary|ghost|danger, size md|sm, `href` renders a link), `Ui:Badge` (`tone`), `Ui:CategoryChip`, `Ui:Amount`, `Ui:Card`, `Ui:StatCard`, `Ui:Notice`, `Ui:EmptyState`, `Ui:ModalPanel` (content of the global `mdl` modal), `Ui:FetchProgress` (box shown in a frame while a bank or price fetch runs, with `fetch_progress_controller.js`).
+- The Mac app's window is WebKit (like Safari), not Chrome: check new UI there too. WebKit ignores `position: relative` on `<tr>`; a row-covering link (`after:absolute after:inset-0`) needs `[transform:translateX(0)]` on the row (rules list).
 - Tables: `.mm-grid-wrap`/`.mm-grid` (dense 26 px ExtJS-style grid, `.date`, `.num`, `aria-selected` row) is **only** for the transaction table. Every other table (rules, categories, accounts, champions, overview lists) uses `.mm-table-wrap`/`.mm-table` (46 px rows, padding, horizontal rules only, `.num`, `.actions`, `aria-disabled` row; `.mm-table-compact` = 38 px inside cards).
 - List pages with search and filters (Stock, Rules) put the controls in a GET form outside a `data-turbo-action="advance"` turbo-frame; controls inside the frame join it via `form="…"` (`search_filter_controller.js`). Settings-like pages save on change (`autosubmit_controller.js`).
 - Modals: link with `data-turbo-frame="mdl"`; the response wraps its content in `<turbo-frame id="mdl">`, usually with `Ui:ModalPanel`. A wide modal marks its root with `.mm-modal-wide` (rule editor). Inside `<twig:…>` content blocks, macros must be imported again.
@@ -148,6 +157,7 @@ All pages use the "Graphite" design. The frame is `base.html.twig` (fonts, `data
 
 - Never read, print or edit `.env`, `.env.local` or `.env.dev`. They hold real secrets (DB credentials, the encryption key).
 - Never log, dump or commit decrypted credentials, and never put them in fixtures.
+- No login: the app relies on running only on this Mac. `trusted_hosts` (framework.yaml) accepts only `127.0.0.1` / `localhost` / `[::1]` (DNS rebinding); `CrossSiteRequestSubscriber` refuses requests from other websites for every route (`Sec-Fetch-Site`, fallback `Origin`; a link from another site only opens `/`) and sets the security headers (no framing, `Cross-Origin-Resource-Policy`); the session cookie is `SameSite=Strict`. Keep CSRF tokens on every POST anyway, including ones sent from JS (`set-category`).
 - `Lib/FinTs` talks to real banks and can trigger real TAN challenges. Don't run these flows against live credentials to "test something". Use mocks or `AppFixtures` data instead.
 
 ## Sanity checks before finishing

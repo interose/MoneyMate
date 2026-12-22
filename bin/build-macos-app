@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+#
+# Builds build/MoneyMate.app (doc/macos-app-plan.md, phase 4): own Mac, Apple Silicon,
+# ad-hoc signed.
+#
+#   bin/build-macos-app
+#
+#   Contents/MacOS/MoneyMate     the app and its window (src/MacApp, swiftc)
+#   Contents/MacOS/frankenphp    official FrankenPHP binary, pinned version, checksum verified
+#   Contents/Resources/app       production build (bin/build-app)
+#
+# FrankenPHP is downloaded once into var/frankenphp/<version>/ and checked on every build.
+set -euo pipefail
+
+FRANKENPHP_VERSION=1.14.2
+FRANKENPHP_SHA256=6507056ce318ad41afab877e45ff26b1e68c1a5ecc5227df5919268ca9af84e5
+BUNDLE_ID=local.moneymate.app
+
+cd "$(dirname "$0")/.."
+OUT=build/MoneyMate.app
+BIN=var/frankenphp/$FRANKENPHP_VERSION/frankenphp
+
+verify() { [ "$(shasum -a 256 "$1" | cut -d' ' -f1)" = "$FRANKENPHP_SHA256" ]; }
+
+echo "==> FrankenPHP $FRANKENPHP_VERSION"
+if [ ! -f "$BIN" ]; then
+    mkdir -p "$(dirname "$BIN")"
+    curl -fsSL -o "$BIN.download" "https://github.com/php/frankenphp/releases/download/v$FRANKENPHP_VERSION/frankenphp-mac-arm64"
+    verify "$BIN.download" || { rm -f "$BIN.download"; echo "Checksum of the download doesn't match." >&2; exit 1; }
+    mv "$BIN.download" "$BIN"
+fi
+verify "$BIN" || { echo "Checksum of $BIN doesn't match: delete it and build again." >&2; exit 1; }
+
+echo "==> App build"
+bin/build-app build/app
+
+echo "==> Bundle"
+rm -rf "$OUT"
+mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
+swiftc -swift-version 5 -O -target arm64-apple-macos13.0 -o "$OUT/Contents/MacOS/MoneyMate" src/MacApp/*.swift
+
+# App icon: drawn by the app itself (MainWindow.swift, renderIcon), all sizes via sips
+ICONSET=$(mktemp -d)/AppIcon.iconset
+mkdir -p "$ICONSET"
+"$OUT/Contents/MacOS/MoneyMate" --render-icon "$ICONSET/icon_512x512@2x.png"
+for size in 16 32 128 256 512; do
+    sips -z $size $size "$ICONSET/icon_512x512@2x.png" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+    [ $size -eq 512 ] || sips -z $((size * 2)) $((size * 2)) "$ICONSET/icon_512x512@2x.png" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$ICONSET" -o "$OUT/Contents/Resources/AppIcon.icns"
+rm -rf "$(dirname "$ICONSET")"
+cp "$BIN" "$OUT/Contents/MacOS/frankenphp"
+chmod 755 "$OUT/Contents/MacOS/frankenphp"
+ditto build/app "$OUT/Contents/Resources/app"
+
+VERSION=$(date +%Y.%m.%d)
+cat > "$OUT/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>MoneyMate</string>
+    <key>CFBundleDisplayName</key><string>MoneyMate</string>
+    <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
+    <key>CFBundleExecutable</key><string>MoneyMate</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleShortVersionString</key><string>$VERSION</string>
+    <key>CFBundleVersion</key><string>$(cat build/app/BUILD)</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSArchitecturePriority</key><array><string>arm64</string></array>
+    <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+EOF
+
+echo "==> Signing (ad-hoc, own Mac only)"
+codesign --force --sign - "$OUT/Contents/MacOS/frankenphp"
+codesign --force --sign - --identifier "$BUNDLE_ID" "$OUT"
+codesign --verify --strict "$OUT"
+
+echo "==> Done: $OUT ($(du -sh "$OUT" | cut -f1))"

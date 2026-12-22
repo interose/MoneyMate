@@ -3,10 +3,18 @@
 framework:
     secret: '%env(APP_SECRET)%'
     default_locale: de
+    # MoneyMate only listens on this Mac: other host names are refused (DNS rebinding would let a
+    # website read the app through its own domain pointed at 127.0.0.1)
+    trusted_hosts: ['^127\.0\.0\.1$', '^localhost$', '^\[::1\]$']
 
     # Note that the session will be started ONLY if you read or write from it.
     session:
         isolate_attributes: true
+        # not sent along with requests from other sites
+        cookie_samesite: strict
+        # not PHP's default (often a temp folder macOS clears): holds the pending FinTS dialog during a TAN
+        handler_id: session.handler.native_file
+        save_path: '%app.data_dir%/sessions/%kernel.environment%'
 
     #esi: true
     #fragments: true

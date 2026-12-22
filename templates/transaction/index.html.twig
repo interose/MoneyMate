@@ -35,6 +35,7 @@
         id="transaction-list"
         data-controller="ta-dropdown-manager"
         data-ta-dropdown-manager-update-url-value="{{ path('app_transaction_set_category') }}"
+        data-ta-dropdown-manager-token-value="{{ csrf_token('transaction-category') }}"
     >
         {% include 'transaction/_table.html.twig' %}
     </turbo-frame>

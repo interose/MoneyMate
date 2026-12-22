@@ -9,11 +9,10 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * Finds the logo of a bank on its website (apple-touch-icon, icon links,
- * /favicon.ico) and stores it under public/uploads/bank-logos.
+ * /favicon.ico) and stores it in the data directory (bank-logos/), served by BankLogoController.
  */
 final class BankLogoFetcher
 {
-    private const PUBLIC_DIR = 'uploads/bank-logos';
     private const MAX_BYTES = 512 * 1024;
     private const IMAGE_TYPES = [
         'image/png' => 'png',
@@ -27,7 +26,7 @@ final class BankLogoFetcher
     public function __construct(
         private readonly HttpClientInterface $client,
         private readonly LoggerInterface $logger,
-        #[Autowire('%kernel.project_dir%/public')] private readonly string $publicDir,
+        #[Autowire('%app.data_dir%/bank-logos')] private readonly string $logoDir,
     ) {
     }
 
@@ -47,7 +46,7 @@ final class BankLogoFetcher
     }
 
     /**
-     * @return string|null public path of the stored logo, null if none was found
+     * @return string|null file name of the stored logo, null if none was found
      */
     public function fetch(string $website, string $name): ?string
     {
@@ -161,10 +160,10 @@ final class BankLogoFetcher
     private function store(string $body, string $extension, string $name): string
     {
         $slug = trim(preg_replace('~[^a-z0-9]+~', '-', strtolower($name)), '-') ?: 'bank';
-        $file = sprintf('%s/%s-%s.%s', self::PUBLIC_DIR, $slug, substr(sha1($body), 0, 8), $extension);
+        $file = sprintf('%s-%s.%s', $slug, substr(sha1($body), 0, 8), $extension);
 
-        (new Filesystem())->dumpFile($this->publicDir.'/'.$file, $body);
+        (new Filesystem())->dumpFile($this->logoDir.'/'.$file, $body);
 
-        return '/'.$file;
+        return $file;
     }
 }

@@ -4,7 +4,8 @@ export default class extends BaseDropdownController {
     static targets = ["dropdown", "search", "group", "list", "catItem"]
 
     static values = {
-        updateUrl: String
+        updateUrl: String,
+        token: String
     }
 
     async selectCategory(event) {
@@ -22,7 +23,8 @@ export default class extends BaseDropdownController {
             transactionId: transactionId,
             categoryId: categoryId,
             splitTransactionId: splitTransactionId,
-            splitFirst: splitFirst
+            splitFirst: splitFirst,
+            _token: this.tokenValue
         };
 
         for (const [key, value] of Object.entries(fields)) {

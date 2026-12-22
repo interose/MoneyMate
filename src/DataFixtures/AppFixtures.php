@@ -19,13 +19,16 @@ class AppFixtures extends Fixture
 {
     private ObjectManager $manager;
     private Generator $faker;
-    private EncryptionService $encryption;
+
+    // the app's own key: credentials encrypted with another one would fail the key check
+    public function __construct(private readonly EncryptionService $encryption)
+    {
+    }
 
     public function load(ObjectManager $manager): void
     {
         $this->manager = $manager;
         $this->faker = Factory::create();
-        $this->encryption = new EncryptionService('test123');
 
         $this->createBase();
 
